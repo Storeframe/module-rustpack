@@ -14,7 +14,9 @@ use Storeframe\Rustpack\Model\SelfCheck;
  * Behaviour feature `grid_data_once` (admin, etc/adminhtml/di.xml). While a page builds a UI
  * component (Generic::build), a listing whose data source is the stock grid provider gets empty
  * rows instead of its data provider's rows: that provider clears the page's rows and requests
- * them again (mui/index/render, which is not built here and keeps its data). Acts only when the
+ * them again (mui/index/render, which is not built here and keeps its data). The provider is
+ * named in the data provider's config or, in the older listing XML, in the data source's
+ * `js_config`. Acts only when the
  * switch is on and the deploy proved this theme's provider file is the stock one, not a mixin
  * target (manifest `transforms.grid_data_once.applied`).
  */
@@ -92,7 +94,8 @@ class GridDataOnce
                 return false;
             }
             $config = $listing->getContext()->getDataProvider()->getConfigData();
-            if (($config['component'] ?? null) !== self::PROVIDER) {
+            $component = $config['component'] ?? $this->definedComponent($listing);
+            if ($component !== self::PROVIDER) {
                 return false;
             }
             foreach (['exports', 'links', 'listens'] as $key) {
@@ -112,5 +115,24 @@ class GridDataOnce
             $this->logger->error('rustpack: grid_data_once skipped: ' . $e->getMessage());
             return false;
         }
+    }
+
+    /**
+     * The JS component of a data source that names it in `js_config` (the older listing XML).
+     *
+     * The page then carries it as the `dataSource` definition, which the browser uses when the
+     * data provider's config names no component. Only a definition that holds the component and
+     * nothing else counts: anything more could change what the provider does with the rows.
+     *
+     * @param Listing $listing
+     * @return string|null
+     */
+    private function definedComponent(Listing $listing): ?string
+    {
+        $definition = $listing->getContext()->getComponentsDefinitions()['dataSource'] ?? null;
+        if (!is_array($definition) || array_keys($definition) !== ['component']) {
+            return null;
+        }
+        return is_string($definition['component']) ? $definition['component'] : null;
     }
 }

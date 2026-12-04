@@ -27,10 +27,17 @@ class GridDataOnceTest extends TestCase
      * @param bool $admin
      * @param bool $switch
      * @param bool $applied
+     * @param array<string, mixed> $config the data provider's config
+     * @param array<string, array<string, mixed>> $definitions the page's component definitions
      * @return array{0: bool, 1: int}
      */
-    private function applies(bool $admin, bool $switch, bool $applied): array
-    {
+    private function applies(
+        bool $admin,
+        bool $switch,
+        bool $applied,
+        array $config = ['component' => GridDataOnce::PROVIDER],
+        array $definitions = []
+    ): array {
         $selfCheck = $this->getMockBuilder(SelfCheck::class)
             ->disableOriginalConstructor()
             ->onlyMethods(['isAdminEnabled', 'switches', 'settingsProblem', 'context'])
@@ -50,9 +57,10 @@ class GridDataOnceTest extends TestCase
         $assets = $this->createStub(AssetRepository::class);
         $assets->method('getStaticViewFileContext')->willReturn($static);
         $provider = $this->createStub(DataProviderInterface::class);
-        $provider->method('getConfigData')->willReturn(['component' => GridDataOnce::PROVIDER]);
+        $provider->method('getConfigData')->willReturn($config);
         $context = $this->createStub(ContextInterface::class);
         $context->method('getDataProvider')->willReturn($provider);
+        $context->method('getComponentsDefinitions')->willReturn($definitions);
         $plugin = new GridDataOnce($selfCheck, $assets, $this->createStub(LoggerInterface::class));
         $listing = new Listing($context, [], [], $this->createStub(ContentTypeFactory::class));
         return [$plugin->applies($listing), $checks];
@@ -82,6 +90,54 @@ class GridDataOnceTest extends TestCase
             ],
             $seen,
             'new: the feature acts only when switched on and applied (as before); switched off, no context check'
+        );
+    }
+
+    /**
+     * A data source that names its JS component in `js_config` (the older listing XML) instead of
+     * in the data provider's config: the page then carries it as the `dataSource` definition.
+     */
+    public function testOldStyleDataSourceIsRecognisedByItsDefinition(): void
+    {
+        $stock = ['component' => GridDataOnce::PROVIDER];
+        $cases = [
+            'definition is the stock provider' => [[], ['dataSource' => $stock]],
+            'definition is another provider' => [[], ['dataSource' => ['component' => 'Vendor_Module/js/provider']]],
+            'definition carries more than the component' => [
+                [],
+                ['dataSource' => $stock + ['links' => ['data' => 'x:y']]],
+            ],
+            'no definition' => [[], []],
+            'definition of another component only' => [[], ['listing' => $stock]],
+            'config names another provider, definition the stock one' => [
+                ['component' => 'Vendor_Module/js/provider'],
+                ['dataSource' => $stock],
+            ],
+            'old style with links in the provider config' => [
+                ['links' => ['data' => 'x:y']],
+                ['dataSource' => $stock],
+            ],
+            'config names the stock provider, definition another one' => [
+                $stock,
+                ['dataSource' => ['component' => 'Vendor_Module/js/provider']],
+            ],
+        ];
+        $seen = [];
+        foreach ($cases as $name => [$config, $definitions]) {
+            $seen[$name] = $this->applies(true, true, true, $config, $definitions)[0];
+        }
+        self::assertSame(
+            [
+                'definition is the stock provider' => true,
+                'definition is another provider' => false,
+                'definition carries more than the component' => false,
+                'no definition' => false,
+                'definition of another component only' => false,
+                'config names another provider, definition the stock one' => false,
+                'old style with links in the provider config' => false,
+                'config names the stock provider, definition another one' => true,
+            ],
+            $seen
         );
     }
 }
