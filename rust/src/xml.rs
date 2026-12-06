@@ -58,10 +58,7 @@ pub fn parse(src: &str) -> Result<Element, String> {
         let is_empty = matches!(ev, Event::Empty(_));
         match ev {
             Event::Start(s) | Event::Empty(s) => {
-                let mut el = Element {
-                    name: s.name().as_ref().to_string(),
-                    ..Element::default()
-                };
+                let mut el = Element { name: s.name().as_ref().to_string(), ..Element::default() };
                 for a in s.attributes() {
                     let a = a.map_err(|e| e.to_string())?;
                     let k = a.key.as_ref().to_string();
@@ -98,11 +95,7 @@ pub fn parse(src: &str) -> Result<Element, String> {
             }
             Event::GeneralRef(r) => {
                 if let Some(cur) = stack.last_mut() {
-                    let c = if r.is_char_ref() {
-                        r.resolve_char_ref().ok().flatten()
-                    } else {
-                        entity(&r)
-                    };
+                    let c = if r.is_char_ref() { r.resolve_char_ref().ok().flatten() } else { entity(&r) };
                     if let Some(c) = c {
                         cur.text.push(c);
                     }

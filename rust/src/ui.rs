@@ -66,12 +66,7 @@ impl ComponentDirs {
     /// The files of UI component `name`, in merge order.
     pub fn files(&self, name: &str) -> Vec<PathBuf> {
         let file = format!("{name}.xml");
-        self.dirs
-            .iter()
-            .filter(|(_, names)| names.as_ref().is_none_or(|n| n.contains(&file)))
-            .map(|(dir, _)| dir.join(&file))
-            .filter(|p: &PathBuf| p.is_file())
-            .collect()
+        self.dirs.iter().filter(|(_, names)| names.as_ref().is_none_or(|n| n.contains(&file))).map(|(dir, _)| dir.join(&file)).filter(|p: &PathBuf| p.is_file()).collect()
     }
 }
 

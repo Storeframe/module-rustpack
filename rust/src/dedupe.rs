@@ -53,10 +53,7 @@ pub fn plan(files: &[File]) -> Vec<Step> {
         for f in members {
             by_dev.entry(f.dev).or_default().entry(f.ino).or_default().push(f);
         }
-        let primary_dev = by_dev
-            .iter()
-            .max_by(|a, b| count(a.1).cmp(&count(b.1)).then_with(|| first_path(b.1).cmp(&first_path(a.1))))
-            .map(|(d, _)| *d);
+        let primary_dev = by_dev.iter().max_by(|a, b| count(a.1).cmp(&count(b.1)).then_with(|| first_path(b.1).cmp(&first_path(a.1)))).map(|(d, _)| *d);
         for (dev, inodes) in &by_dev {
             if Some(*dev) != primary_dev {
                 for names in inodes.values() {
@@ -64,11 +61,7 @@ pub fn plan(files: &[File]) -> Vec<Step> {
                 }
                 continue;
             }
-            let Some(keep) = inodes
-                .values()
-                .max_by(|a, b| a.len().cmp(&b.len()).then_with(|| b[0].path.cmp(&a[0].path)))
-                .map(|names| names[0])
-            else {
+            let Some(keep) = inodes.values().max_by(|a, b| a.len().cmp(&b.len()).then_with(|| b[0].path.cmp(&a[0].path))).map(|names| names[0]) else {
                 continue;
             };
             for names in inodes.values() {
@@ -131,8 +124,7 @@ fn scan_names(area_dir: &Path) -> Result<Vec<File>, Error> {
                 if !std::fs::symlink_metadata(&dir).is_ok_and(|m| m.file_type().is_dir()) {
                     continue;
                 }
-                let mut names: Vec<PathBuf> =
-                    std::fs::read_dir(&dir).map_err(|e| Error::io(&dir, e))?.filter_map(Result::ok).map(|e| e.path()).collect();
+                let mut names: Vec<PathBuf> = std::fs::read_dir(&dir).map_err(|e| Error::io(&dir, e))?.filter_map(Result::ok).map(|e| e.path()).collect();
                 names.sort();
                 for p in names {
                     let md = std::fs::symlink_metadata(&p).map_err(|e| Error::io(&p, e))?;
@@ -165,11 +157,7 @@ pub fn rustpack_dirs(area_dir: &Path) -> Vec<PathBuf> {
 
 fn sorted_dirs(dir: &Path) -> Vec<PathBuf> {
     let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
-    let mut v: Vec<PathBuf> = rd
-        .filter_map(Result::ok)
-        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
-        .map(|e| e.path())
-        .collect();
+    let mut v: Vec<PathBuf> = rd.filter_map(Result::ok).filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.path()).collect();
     v.sort();
     v
 }

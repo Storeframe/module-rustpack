@@ -47,4 +47,11 @@ mod tests {
         }
         assert_eq!(map(4, &[] as &[usize], |i| *i), Some(Vec::new()));
     }
+
+    #[test]
+    #[allow(clippy::panic)]
+    fn a_dead_thread_gives_no_result() {
+        let items: Vec<usize> = (0..50).collect();
+        assert_eq!(map(4, &items, |i| if *i == 7 { panic!("stand-in for a thread that dies") } else { *i }), None);
+    }
 }

@@ -44,7 +44,8 @@ fn equal_files_across_locales_and_themes_become_one_inode() {
     let again = area_dedupe(&area);
     assert_eq!((again.linked, again.copies, again.unique_bytes), (0, 0, r.unique_bytes));
     // no temp names left behind
-    let left: Vec<_> = std::fs::read_dir(area.join("V/one/en_US/rustpack")).unwrap().filter_map(Result::ok).filter(|e| e.file_name().to_string_lossy().contains("rplink")).collect();
+    let left: Vec<_> =
+        std::fs::read_dir(area.join("V/one/en_US/rustpack")).unwrap().filter_map(Result::ok).filter(|e| e.file_name().to_string_lossy().contains("rplink")).collect();
     assert!(left.is_empty());
     let _ = std::fs::remove_dir_all(area);
 }
@@ -59,13 +60,7 @@ fn f(path: &str, dev: u64, ino: u64, sha: &str) -> File {
 
 #[test]
 fn plan_keeps_the_most_linked_inode_and_copies_across_filesystems() {
-    let files = vec![
-        f("/a/x", 1, 10, "h"),
-        f("/b/x", 1, 11, "h"),
-        f("/c/x", 1, 11, "h"),
-        f("/d/x", 2, 20, "h"),
-        f("/e/y", 1, 30, "other"),
-    ];
+    let files = vec![f("/a/x", 1, 10, "h"), f("/b/x", 1, 11, "h"), f("/c/x", 1, 11, "h"), f("/d/x", 2, 20, "h"), f("/e/y", 1, 30, "other")];
     let steps = plan(&files);
     assert_eq!(
         steps,
@@ -112,7 +107,8 @@ fn a_failed_link_keeps_the_copy() {
     std::fs::create_dir_all(busy.join("inner")).unwrap();
     assert!(!link(&busy, &to));
     assert!(busy.join("inner").is_dir());
-    let left: Vec<_> = std::fs::read_dir(area.join("V/one/en_US/rustpack")).unwrap().filter_map(Result::ok).filter(|e| e.file_name().to_string_lossy().contains("rplink")).collect();
+    let left: Vec<_> =
+        std::fs::read_dir(area.join("V/one/en_US/rustpack")).unwrap().filter_map(Result::ok).filter(|e| e.file_name().to_string_lossy().contains("rplink")).collect();
     assert!(left.is_empty(), "{left:?}");
     assert_eq!(std::fs::metadata(&to).unwrap().nlink(), 1);
     let _ = std::fs::remove_dir_all(area);

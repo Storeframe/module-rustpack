@@ -149,9 +149,7 @@ pub fn php_strings(src: &str) -> (Vec<String>, Vec<(String, String)>) {
                 }
                 let class = &src[start..i];
                 let name = &src[i + 2..end];
-                let is_const = !name.is_empty()
-                    && name.bytes().all(|ch| ch.is_ascii_uppercase() || ch.is_ascii_digit() || ch == b'_')
-                    && bytes.get(end) != Some(&b'(');
+                let is_const = !name.is_empty() && name.bytes().all(|ch| ch.is_ascii_uppercase() || ch.is_ascii_digit() || ch == b'_') && bytes.get(end) != Some(&b'(');
                 if !class.is_empty() && is_const && name != "class" {
                     consts.push((class.to_string(), name.to_string()));
                 }
@@ -301,11 +299,7 @@ impl PhpClass {
                 None => full.clone(),
             };
         }
-        if self.namespace.is_empty() {
-            name.to_string()
-        } else {
-            format!("{}\\{name}", self.namespace)
-        }
+        if self.namespace.is_empty() { name.to_string() } else { format!("{}\\{name}", self.namespace) }
     }
 }
 
@@ -347,16 +341,10 @@ pub fn registrations(src: &str) -> Vec<Registration> {
         let call = &rest[p + 29..];
         let end = call.find(");").unwrap_or(call.len());
         let args = &call[..end];
-        let kind = ["MODULE", "THEME", "LIBRARY", "LANGUAGE", "SETUP"]
-            .into_iter()
-            .find(|k| args.contains(&format!("ComponentRegistrar::{k}")))
-            .unwrap_or("")
-            .to_string();
+        let kind = ["MODULE", "THEME", "LIBRARY", "LANGUAGE", "SETUP"].into_iter().find(|k| args.contains(&format!("ComponentRegistrar::{k}"))).unwrap_or("").to_string();
         let toks = quoted_tokens(args);
         if let Some(name) = toks.first() {
-            let subdir = args
-                .split_once("__DIR__")
-                .and_then(|(_, after)| quoted_tokens(after).first().map(|s| s.trim_start_matches('/').to_string()));
+            let subdir = args.split_once("__DIR__").and_then(|(_, after)| quoted_tokens(after).first().map(|s| s.trim_start_matches('/').to_string()));
             out.push(Registration { kind, name: (*name).to_string(), subdir });
         }
         rest = &call[end..];

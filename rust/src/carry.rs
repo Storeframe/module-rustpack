@@ -69,10 +69,7 @@ pub fn previous_dir(previous: &Path, root: &Path, out_static: &Path) -> Result<O
 
 /// A bundle file name as the manifest writes it: one path segment, no hidden or parent names.
 fn plain_name(f: &str) -> bool {
-    !f.is_empty()
-        && !f.starts_with('.')
-        && f != "manifest.json"
-        && f.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+    !f.is_empty() && !f.starts_with('.') && f != "manifest.json" && f.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
 }
 
 /// The bytes of a previous-release file when it is a regular file (never through a symlink) whose
@@ -127,8 +124,7 @@ pub fn carry(prev_dir: &Path, new_dir: &Path, new: &Manifest) -> Result<Carried,
             continue;
         }
         let want = |f: &str| if f.ends_with(".br") { e.br_sha256.clone().unwrap_or_default() } else { e.sha256.clone() };
-        let ok = e.file != e.min_file
-            && names.iter().all(|f| plain_name(f) && !produced.contains(f) && std::fs::symlink_metadata(new_dir.join(f)).is_err());
+        let ok = e.file != e.min_file && names.iter().all(|f| plain_name(f) && !produced.contains(f) && std::fs::symlink_metadata(new_dir.join(f)).is_err());
         let data: Option<Vec<Vec<u8>>> = if ok { names.iter().map(|f| intact(prev_dir, f, &want(f))).collect() } else { None };
         let Some(data) = data else {
             c.skipped += names.len();

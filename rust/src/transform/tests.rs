@@ -34,7 +34,12 @@ fn all_on() -> BTreeMap<String, bool> {
 fn bundles() -> (BTreeMap<String, String>, BTreeMap<String, BTreeMap<String, String>>) {
     let core = BTreeMap::from([("mage/utils/template".to_string(), "mage/utils/template.min.js".to_string())]);
     let pb = BTreeMap::from([("Magento_PageBuilder/js/form/element/wysiwyg".to_string(), "Magento_PageBuilder/js/form/element/wysiwyg.min.js".to_string())]);
-    let handles = BTreeMap::from([("cms_page_edit".to_string(), pb.clone()), ("catalog_product_edit".to_string(), pb), ("sales_order_view".to_string(), BTreeMap::new()), ("sales_order_index".to_string(), BTreeMap::from([(GRID.to_string(), format!("{GRID}.min.js"))]))]);
+    let handles = BTreeMap::from([
+        ("cms_page_edit".to_string(), pb.clone()),
+        ("catalog_product_edit".to_string(), pb),
+        ("sales_order_view".to_string(), BTreeMap::new()),
+        ("sales_order_index".to_string(), BTreeMap::from([(GRID.to_string(), format!("{GRID}.min.js"))])),
+    ]);
     (core, handles)
 }
 
@@ -49,7 +54,9 @@ fn every_feature_applies_to_the_source_it_was_proven_on() {
     assert!(tpl.contains(r"parsedTmpl=/^[ \t\n\r]*[{\[n]/.test(tmpl)?JSON.parse(tmpl):0;") && !tpl.contains("parsedTmpl=JSON.parse(tmpl);"));
     let grow: usize = ALL[0].rules[0].edits.iter().map(|e| e.to.len() - e.from.len()).sum();
     assert_eq!(tpl.len(), TEMPLATE.len() + grow, "nothing else changed");
-    assert!(tpl.contains("if(hasStringTmpls){template=function(tmpl,$){if(!(tmpl in template.rpt)){") && tpl.contains("eval('`'+tmpl+'`');};template.rpt=Object.create(null);"));
+    assert!(
+        tpl.contains("if(hasStringTmpls){template=function(tmpl,$){if(!(tmpl in template.rpt)){") && tpl.contains("eval('`'+tmpl+'`');};template.rpt=Object.create(null);")
+    );
     let body = &tpl[tpl.find("template=function(tmpl,$){").unwrap()..];
     let body = &body[..body.find("};template.rpt=").unwrap()];
     assert!(!body.contains("var ") && !body.contains("catch"), "the function holding the eval declares no name: {body}");
@@ -67,7 +74,10 @@ fn every_feature_applies_to_the_source_it_was_proven_on() {
     assert_eq!(pb.bundles, vec!["catalog_product_edit", "cms_page_edit"]);
     assert_eq!(pb.sources[PBW], PB_WYSIWYG_SHA);
     assert_eq!(crate::bundle::sha256_hex(p.sources[PBW].as_bytes()), PB_SEEN_SHA);
-    assert_eq!(describe(&p.applied), "grid_data_once applied; grid_rows_early applied (sales_order_index); pagebuilder_on_open applied (catalog_product_edit, cms_page_edit); template_guard applied (core)");
+    assert_eq!(
+        describe(&p.applied),
+        "grid_data_once applied; grid_rows_early applied (sales_order_index); pagebuilder_on_open applied (catalog_product_edit, cms_page_edit); template_guard applied (core)"
+    );
     let _ = std::fs::remove_dir_all(d);
 }
 
@@ -151,7 +161,12 @@ fn pagebuilder_on_open_builds_when_seen_or_on_edit_and_nowhere_else() {
     }
     assert_eq!(out.matches("this.initPageBuilder();").count(), 1, "only the button's call stays direct");
     assert_eq!(out.matches("c.initPageBuilder();").count(), 1, "one place builds for the trigger and for every error");
-    assert!(out.contains("this.initPageBuilder();(function(c){") && out.contains("c.loading.subscribe(") && out.contains("c.toggleFullScreen();})(this);},initPageBuilder:function(){"), "Edit waits for the field's own loading flag");
+    assert!(
+        out.contains("this.initPageBuilder();(function(c){")
+            && out.contains("c.loading.subscribe(")
+            && out.contains("c.toggleFullScreen();})(this);},initPageBuilder:function(){"),
+        "Edit waits for the field's own loading flag"
+    );
     let (before, after) = (crate::jsfile::analyze(PB), crate::jsfile::analyze(&out));
     assert!(after.shape == before.shape && after.deps == before.deps, "same define shape and dependencies");
     assert_eq!(crate::bundle::sha256_hex(out.as_bytes()), PB_SEEN_SHA);

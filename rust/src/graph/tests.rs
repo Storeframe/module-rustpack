@@ -317,3 +317,42 @@ fn examined_files_are_every_reached_file_kept_in_or_out_by_what_it_holds() {
     let _ = std::fs::remove_dir_all(d);
     let _ = std::fs::remove_dir_all(other);
 }
+
+#[cfg(unix)]
+#[test]
+fn folder_links_that_lead_back_are_not_walked_again() {
+    let (d, plain) = graph("walk-loop");
+    let files = plain.file_counts().0;
+    std::os::unix::fs::symlink(".", d.join("self")).unwrap();
+    std::os::unix::fs::symlink("..", d.join("Mod/js/up")).unwrap();
+    std::os::unix::fs::symlink(&d, d.join("Mod/top")).unwrap();
+    let g = Graph::load(&d, 2).unwrap();
+    assert_eq!(g.file_counts().0, files, "every file once, under its own name: {:?}", g.files.keys().collect::<Vec<_>>());
+    // a link to a folder that is not above it is still followed
+    std::os::unix::fs::symlink("js", d.join("Mod/also")).unwrap();
+    let g = Graph::load(&d, 2).unwrap();
+    assert!(g.files.contains_key("Mod/also/page.min.js"));
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_file_that_is_there_and_cannot_be_read_fails_the_load() {
+    use std::os::unix::fs::PermissionsExt;
+    let (d, _) = graph("unreadable");
+    let locked = d.join("Mod/js/real.min.js");
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+    // a user who may read every file (root) cannot see this failure
+    if std::fs::read(&locked).is_err() {
+        for threads in [1, 4] {
+            let Err(e) = Graph::load(&d, threads) else { panic!("an unreadable file must fail the load") };
+            assert!(e.contains("Mod/js/real.min.js"), "{e}");
+        }
+    }
+    // a name that leads to no file is not an error: its id has no file
+    std::fs::remove_file(&locked).unwrap();
+    std::os::unix::fs::symlink(d.join("nowhere.js"), &locked).unwrap();
+    let g = Graph::load(&d, 4).unwrap();
+    assert_eq!(g.status("Mod/js/real"), Status::Missing);
+    let _ = std::fs::remove_dir_all(d);
+}

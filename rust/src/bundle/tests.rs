@@ -69,10 +69,7 @@ fn build_writes_manifest_and_refuses_overlap() {
 
 #[test]
 fn url_paths_lists_only_ids_whose_file_differs() {
-    let m = BTreeMap::from([
-        ("A/js/a".to_string(), "A/js/a.min.js".to_string()),
-        ("lib/x".to_string(), "vendor/lib/x.min.js".to_string()),
-    ]);
+    let m = BTreeMap::from([("A/js/a".to_string(), "A/js/a.min.js".to_string()), ("lib/x".to_string(), "vendor/lib/x.min.js".to_string())]);
     assert_eq!(url_paths(&m, true), BTreeMap::from([("lib/x".to_string(), "vendor/lib/x".to_string())]));
     let plain = BTreeMap::from([("a.min".to_string(), "a.min.js".to_string())]);
     assert!(url_paths(&plain, false).is_empty(), "an id ending in .min keeps its name without minify");
@@ -424,8 +421,7 @@ fn dev_sources_absent_without_flag() {
     std::fs::create_dir_all(dir.join("Mod/template")).unwrap();
     std::fs::write(dir.join("Mod/template/t.html"), "<b/>").unwrap();
     dev_build(&root, &dir, false, &root.join("out"), &Seen::default());
-    let mut names: Vec<String> =
-        std::fs::read_dir(root.join("out/rustpack")).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    let mut names: Vec<String> = std::fs::read_dir(root.join("out/rustpack")).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
     names.sort();
     assert!(!names.iter().any(|n| n == DEV_SOURCES_FILE), "no dev-sources.json without the flag: {names:?}");
     let text = std::fs::read_to_string(root.join("out/rustpack/manifest.json")).unwrap();
@@ -445,4 +441,65 @@ fn old_manifest_parses() {
     assert!(dev.contains("sources"));
     let m: Manifest = serde_json::from_str(&dev).unwrap();
     assert_eq!(m.core.modules, vec!["a"]);
+}
+
+#[test]
+fn the_swap_keeps_the_earlier_folder_until_the_new_one_is_in_place() {
+    let d = fixture("swap", &[("rustpack/good.js", "earlier"), ("new/fresh.js", "new")]);
+    let (target, old) = (d.join("rustpack"), d.join("rustpack.old-1"));
+    // the new folder cannot be moved in (it is not there): the earlier one has its name back
+    assert!(matches!(swap_in(&d.join("absent"), &target, &old), Err(Error::Io(_))));
+    assert_eq!(std::fs::read_to_string(target.join("good.js")).unwrap(), "earlier");
+    assert!(!old.exists());
+    // a stale folder under the aside name does not stop the swap
+    std::fs::create_dir_all(old.join("stale")).unwrap();
+    swap_in(&d.join("new"), &target, &old).unwrap();
+    assert_eq!(std::fs::read_to_string(target.join("fresh.js")).unwrap(), "new");
+    assert!(!target.join("good.js").exists() && !old.exists() && !d.join("new").exists());
+    // no earlier folder at all
+    std::fs::create_dir_all(d.join("first")).unwrap();
+    std::fs::remove_dir_all(&target).unwrap();
+    swap_in(&d.join("first"), &target, &old).unwrap();
+    assert!(target.is_dir() && !old.exists());
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn folders_left_by_a_killed_run_are_swept_and_those_of_a_live_one_stay() {
+    let (d, gr) = g("sweep");
+    let out = d.join("out");
+    // no process has this id (above every pid limit); this test's own process is alive
+    let dead = u32::MAX;
+    let live = std::process::id();
+    for name in [format!("rustpack.tmp-{dead}"), format!("rustpack.old-{dead}"), format!("rustpack.old-{live}"), "rustpack.tmp-x".to_string(), "rustpack/kept.js".to_string()]
+    {
+        std::fs::create_dir_all(out.join(name)).unwrap();
+    }
+    sweep_leftovers(&out);
+    if std::path::Path::new("/proc/self").exists() {
+        assert!(!out.join(format!("rustpack.tmp-{dead}")).exists() && !out.join(format!("rustpack.old-{dead}")).exists());
+    }
+    assert!(out.join(format!("rustpack.old-{live}")).exists(), "a live process's folder stays");
+    assert!(out.join("rustpack.tmp-x").exists() && out.join("rustpack/kept.js").exists(), "other names are not touched");
+    // the next build is not disturbed by what is left, and leaves nothing of its own behind
+    let b = Build {
+        graph: &gr,
+        area: "adminhtml".into(),
+        theme: "V/t".into(),
+        locale: "en_US".into(),
+        deployed_version: "1".into(),
+        core: mods(&["A/js/b"]),
+        handles: BTreeMap::new(),
+        out_dir: out.clone(),
+        previous: None,
+        features: Features::default(),
+        transforms: &PLAN,
+        br: BrReuse { cache: &Seen::default(), dirs: Vec::new() },
+        threads: 2,
+    };
+    let (m, _) = b.run().unwrap();
+    verify(&out.join("rustpack"), &m).unwrap();
+    assert!(!out.join("rustpack/kept.js").exists(), "the earlier folder is replaced as a whole");
+    assert!(!out.join(format!("rustpack.old-{live}")).exists() && !out.join(format!("rustpack.tmp-{live}")).exists());
+    let _ = std::fs::remove_dir_all(d);
 }

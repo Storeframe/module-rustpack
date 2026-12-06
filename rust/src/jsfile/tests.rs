@@ -64,7 +64,9 @@ fn umd_wrappers_get_the_id_where_r_js_puts_it() {
         "(function(g,f){typeof exports==='object'?module.exports=f():typeof define==='function'&&define.amd?define(\"ID\",f):g.moment=f()}(this,function(){return 1}));"
     );
     // jQuery: the named define sits in the factory the wrapper calls at once
-    let jq = analyze("(function(g,f){f(g)})(window,function(w){var jQuery={};if(typeof define==='function'&&define.amd){define('jquery',[],function(){return jQuery;});}return jQuery;});");
+    let jq = analyze(
+        "(function(g,f){f(g)})(window,function(w){var jQuery={};if(typeof define==='function'&&define.amd){define('jquery',[],function(){return jQuery;});}return jQuery;});",
+    );
     assert_eq!(jq.shape, Shape::Wrapped { helpers: false, insert_at: None, name: Some("jquery".into()), strict: false });
     // strict prologue
     assert!(matches!(analyze("'use strict';(function(f){define(['a'],f)})(function(){});").shape, Shape::Wrapped { strict: true, .. }));
@@ -128,7 +130,9 @@ fn helper_declarations_before_one_define() {
 
 #[test]
 fn defaults_children_and_template_strings() {
-    let i = analyze("define([],function(){return {defaults:{template:'ui/grid/listing',dndConfig:{component:'Magento_Ui/js/grid/dnd'},'component':\"a/b\",x:{component:'${ $.p }'},y:'no space/ok?',s:'Vendor_X/js/a.js'}};});");
+    let i = analyze(
+        "define([],function(){return {defaults:{template:'ui/grid/listing',dndConfig:{component:'Magento_Ui/js/grid/dnd'},'component':\"a/b\",x:{component:'${ $.p }'},y:'no space/ok?',s:'Vendor_X/js/a.js'}};});",
+    );
     assert_eq!(i.children, vec!["Magento_Ui/js/grid/dnd", "a/b"]);
     assert!(i.strings.contains(&"ui/grid/listing".to_string()) && i.strings.contains(&"Magento_Ui/js/grid/dnd".to_string()));
     assert!(!i.strings.iter().any(|s| s.ends_with(".js") || s.contains(' ')));
@@ -149,4 +153,13 @@ fn the_remembered_analysis_is_the_analysis() {
         assert_eq!((&a.shape, &a.deps, a.strict, &a.children, &a.strings), (&b.shape, &b.deps, b.strict, &b.children, &b.strings), "{src}");
         assert!(std::sync::Arc::ptr_eq(&b, &c), "{src}: parsed once");
     }
+}
+
+#[test]
+fn a_backslash_before_a_character_of_several_bytes_is_kept_whole() {
+    // an escaped character of two, three and four bytes inside a string, and one at the very end
+    let src = "var a='x\\é', b=\"\\€\", c=`\\𝄞`; // gone\nrequire('Mod/js/dep');";
+    assert_eq!(strip_comments(src), "var a='x\\é', b=\"\\€\", c=`\\𝄞`; \nrequire('Mod/js/dep');");
+    assert_eq!(cjs_requires(src), vec!["Mod/js/dep"]);
+    assert_eq!(strip_comments("'\\é"), "'\\é");
 }

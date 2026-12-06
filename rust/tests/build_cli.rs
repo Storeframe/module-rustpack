@@ -174,7 +174,10 @@ fn behaviour_features_are_switched_and_recorded() {
     assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
     let m = manifest(&out);
     let tr = &m["transforms"];
-    assert_eq!(tr["template_guard"], serde_json::json!({"on": true, "applied": true, "sources": {"mage/utils/template": "5474a3991b19f905652d2b7cd79cc4c3f290bf59df755962e8fd002bc0d13329"}, "bundles": ["core"]}));
+    assert_eq!(
+        tr["template_guard"],
+        serde_json::json!({"on": true, "applied": true, "sources": {"mage/utils/template": "5474a3991b19f905652d2b7cd79cc4c3f290bf59df755962e8fd002bc0d13329"}, "bundles": ["core"]})
+    );
     assert_eq!(tr["pagebuilder_on_open"]["bundles"], serde_json::json!(["vendor_page_index"]));
     assert_eq!(tr["grid_data_once"], serde_json::json!({"on": true, "applied": false, "reason": "Magento_Ui/js/grid/provider is not deployed"}), "env switched it on");
     let dir = out.join(CTX);
@@ -438,9 +441,11 @@ fn storefront_theme_is_built_from_its_layout_and_branches_count_as_possible() {
     let r = rustpack(&args);
     assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
     let shown = String::from_utf8_lossy(&r.stdout).to_string();
-    assert!(shown.contains("frontend/Vendor/store/en_US: transforms: grid_data_once off; grid_rows_early off; pagebuilder_on_open off; template_guard off"), "admin features never act on the storefront: {shown}");
-    let m: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(out.join("frontend/Vendor/store/en_US/rustpack/manifest.json")).unwrap()).unwrap();
+    assert!(
+        shown.contains("frontend/Vendor/store/en_US: transforms: grid_data_once off; grid_rows_early off; pagebuilder_on_open off; template_guard off"),
+        "admin features never act on the storefront: {shown}"
+    );
+    let m: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(out.join("frontend/Vendor/store/en_US/rustpack/manifest.json")).unwrap()).unwrap();
     assert_eq!(m["area"], "frontend");
     let core = modules(&m, &["core"]);
     for want in ["Vendor_Base/js/shop-core", "Vendor_Base/js/shop-global", "Vendor_Base/js/pushed"] {
@@ -499,6 +504,35 @@ fn area_is_adminhtml_or_frontend_only() {
 }
 
 #[test]
+fn locale_and_handle_are_single_plain_names() {
+    let out = out_dir("segment");
+    let o = out.to_string_lossy().to_string();
+    let abs = out.join("elsewhere").to_string_lossy().to_string();
+    for bad in ["..", ".", "../en_US", "en_US/..", "a/b", "a\\b", "", abs.as_str()] {
+        for cmd in ["build", "status"] {
+            let r = rustpack(&[cmd, "--root", SHOP, "--area", "adminhtml", "--theme", "Vendor/admin", "--locale", bad, "--out", &o]);
+            assert_eq!(r.status.code(), Some(2), "{cmd} --locale {bad:?}");
+        }
+        let mut args = vec!["build"];
+        args.extend(target(&o));
+        args.extend(["--handle", bad]);
+        assert_eq!(rustpack(&args).status.code(), Some(2), "--handle {bad:?}");
+        assert!(!out.exists(), "nothing written for {bad:?}");
+    }
+    // a refused command line is explained once
+    let r = rustpack(&["build", "--root", SHOP, "--area", "adminhtml", "--theme", "Vendor/admin", "--locale", ".."]);
+    let err = String::from_utf8_lossy(&r.stderr);
+    assert_eq!(err.matches("error:").count(), 1, "{err}");
+    assert!(!err.contains("rustpack: usage"), "{err}");
+    // a handle with a section keeps its dot
+    let mut args = vec!["build"];
+    args.extend(target(&o));
+    args.extend(["--handle", "adminhtml_system_config_edit.vendor_page"]);
+    assert!(rustpack(&args).status.success());
+    let _ = std::fs::remove_dir_all(out);
+}
+
+#[test]
 fn split_writes_a_later_part_and_without_names_the_build_is_unchanged() {
     let out = out_dir("split");
     let o = out.to_string_lossy().to_string();
@@ -508,13 +542,13 @@ fn split_writes_a_later_part_and_without_names_the_build_is_unchanged() {
     let plain = std::fs::read(out.join(CTX).join("manifest.json")).unwrap();
     let whole = modules(&manifest(&out), &["handles", "vendor_page_index"]);
     let file = std::env::temp_dir().join(format!("rustpack-it-split-{}.json", std::process::id()));
-    let f = file.to_string_lossy().to_string();
+    let split_path = file.to_string_lossy().to_string();
     // no names, an unknown handle, ids the bundle does not hold, every id of the bundle: today's build
     let all = serde_json::json!({"vendor_page_index": whole}).to_string();
     for text in ["{}", r#"{"nope_index":["Vendor_Page/js/umd"]}"#, r#"{"vendor_page_index":[]}"#, all.as_str()] {
         std::fs::write(&file, text).unwrap();
         let mut a = args.clone();
-        a.extend(["--split", f.as_str()]);
+        a.extend(["--split", split_path.as_str()]);
         let r = rustpack(&a);
         assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
         assert!(String::from_utf8_lossy(&r.stdout).contains("split: 0 handle bundle(s) got a later part"));
@@ -522,7 +556,7 @@ fn split_writes_a_later_part_and_without_names_the_build_is_unchanged() {
     }
     std::fs::write(&file, r#"{"vendor_page_index":["Vendor_Page/js/umd","Gone/js/removed"]}"#).unwrap();
     let mut a = args.clone();
-    a.extend(["--split", f.as_str()]);
+    a.extend(["--split", split_path.as_str()]);
     let r = rustpack(&a);
     assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
     assert!(String::from_utf8_lossy(&r.stdout).contains("split: 1 handle bundle(s) got a later part"));
@@ -546,8 +580,9 @@ fn split_writes_a_later_part_and_without_names_the_build_is_unchanged() {
     assert!(m["handles"]["vendor_page_index"].is_null());
     assert_eq!(modules(&m, &["handles", "vendor_page_index.rp-later"]), whole);
     // storefront: the file is not read
-    let s = ["build", "--root", SHOP, "--area", "frontend", "--theme", "Vendor/store", "--locale", "en_US", "--out", o.as_str(), "--split", "/nonexistent/split.json"];
-    assert!(rustpack(&s).status.success());
+    let storefront =
+        ["build", "--root", SHOP, "--area", "frontend", "--theme", "Vendor/store", "--locale", "en_US", "--out", o.as_str(), "--split", "/nonexistent/split.json"];
+    assert!(rustpack(&storefront).status.success());
     std::fs::write(&file, "not json").unwrap();
     assert_eq!(rustpack(&a).status.code(), Some(3), "an unreadable split file is an input error");
     let _ = std::fs::remove_file(file);

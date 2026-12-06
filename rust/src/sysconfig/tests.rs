@@ -38,11 +38,23 @@ fn frontend_models_per_section_with_includes() {
 <section id="bad id"><group id="g"><field id="f"><frontend_model>V\A\Block\Bad</frontend_model></field></group></section>
 </system></config>"#,
     );
-    write(&d, "app/code/V/A/etc/adminhtml/system/inc.xml", r#"<include><group id="i"><field id="f"><frontend_model>V\A\Block\Included</frontend_model></field></group><include path="V_A::system/inc2.xml"/></include>"#);
+    write(
+        &d,
+        "app/code/V/A/etc/adminhtml/system/inc.xml",
+        r#"<include><group id="i"><field id="f"><frontend_model>V\A\Block\Included</frontend_model></field></group><include path="V_A::system/inc2.xml"/></include>"#,
+    );
     write(&d, "app/code/V/A/etc/adminhtml/system/inc2.xml", r#"<include><group id="j"><frontend_model>V\A\Block\Nested</frontend_model></group></include>"#);
     write(&d, "app/code/V/A/escape.xml", r#"<include><group id="e"><frontend_model>V\A\Block\Escaped</frontend_model></group></include>"#);
-    write(&d, "app/code/V/B/etc/adminhtml/system.xml", r#"<config><system><section id="catalog"><group id="b"><field id="f"><frontend_model>V\B\Block\Other</frontend_model></field></group></section><section id="sales"><group id="s"><field id="f"><frontend_model>V\B\Block\Sales</frontend_model></field></group></section></system></config>"#);
-    write(&d, "app/code/V/Off/etc/adminhtml/system.xml", r#"<config><system><section id="catalog"><group id="o"><frontend_model>V\Off\Block\Disabled</frontend_model></group></section></system></config>"#);
+    write(
+        &d,
+        "app/code/V/B/etc/adminhtml/system.xml",
+        r#"<config><system><section id="catalog"><group id="b"><field id="f"><frontend_model>V\B\Block\Other</frontend_model></field></group></section><section id="sales"><group id="s"><field id="f"><frontend_model>V\B\Block\Sales</frontend_model></field></group></section></system></config>"#,
+    );
+    write(
+        &d,
+        "app/code/V/Off/etc/adminhtml/system.xml",
+        r#"<config><system><section id="catalog"><group id="o"><frontend_model>V\Off\Block\Disabled</frontend_model></group></section></system></config>"#,
+    );
     let shop = shop(&d);
     let mut cache = XmlCache::default();
     let s = SystemConfig::load(&shop, &mut cache);

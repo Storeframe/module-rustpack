@@ -1,9 +1,11 @@
 [package]
 name = "rustpack"
-version = "0.10.1"
+version = "0.10.5"
 edition = "2024"
 rust-version = "1.99"
 publish = false
+license = "OSL-3.0"
+repository = "https://github.com/Storeframe/module-rustpack"
 description = "Per-page RequireJS bundles for Magento, computed from the shop's code"
 
 [[bin]]

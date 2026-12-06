@@ -410,12 +410,7 @@ fn file_hash(dir: &Path, rel: &str) -> Result<FileHash, Error> {
 /// Writes a new file; an existing name (also a symlink) is an error, never written through.
 fn write(path: &Path, data: &[u8]) -> Result<(), Error> {
     use std::io::Write as _;
-    std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
-        .and_then(|mut f| f.write_all(data))
-        .map_err(|e| Error::io(path, e))
+    std::fs::OpenOptions::new().write(true).create_new(true).open(path).and_then(|mut f| f.write_all(data)).map_err(|e| Error::io(path, e))
 }
 
 /// A second name for a file just written: a hardlink, or a copy where links fail.
@@ -437,6 +432,52 @@ fn remove(path: &Path) -> Result<(), Error> {
     r.map_err(|e| Error::io(path, e))
 }
 
+/// What the name of a folder being built starts with, next to `rustpack/`; the process id follows.
+const TMP_PREFIX: &str = "rustpack.tmp-";
+/// What the name of the folder being replaced starts with during the swap; the process id follows.
+const OLD_PREFIX: &str = "rustpack.old-";
+
+/// Removes the temporary folders in `out_dir` that a killed run left behind: those whose process
+/// no longer runs. A folder of a live process is another build at work and is left alone, and so is
+/// every folder where `/proc` cannot tell. Nothing reads these folders, so a failure here is not one
+/// of the build.
+fn sweep_leftovers(out_dir: &Path) {
+    let procs = Path::new("/proc");
+    if !procs.join("self").exists() {
+        return;
+    }
+    let Ok(rd) = std::fs::read_dir(out_dir) else { return };
+    for e in rd.filter_map(Result::ok) {
+        let name = e.file_name();
+        let name = name.to_string_lossy();
+        let Some(pid) = name.strip_prefix(TMP_PREFIX).or_else(|| name.strip_prefix(OLD_PREFIX)) else { continue };
+        if !pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit()) && !procs.join(pid).exists() {
+            let _ = remove(&e.path());
+        }
+    }
+}
+
+/// Puts the finished folder `tmp` in the place of `target`. The folder that was there is moved to
+/// `old` first and removed only once the new one has its name, so at every moment one whole folder
+/// exists; when the new one cannot be moved in, the earlier one gets its name back.
+fn swap_in(tmp: &Path, target: &Path, old: &Path) -> Result<(), Error> {
+    remove(old)?;
+    let had = match std::fs::rename(target, old) {
+        Ok(()) => true,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+        Err(e) => return Err(Error::io(target, e)),
+    };
+    if let Err(e) = std::fs::rename(tmp, target) {
+        if had {
+            let _ = std::fs::rename(old, target);
+        }
+        return Err(Error::io(target, e));
+    }
+    // the new folder is in place; a leftover of the earlier one is swept by the next run
+    let _ = remove(old);
+    Ok(())
+}
+
 /// One bundle before it is written. `text` is missing when this run already put the same bundle
 /// together (`Seen::texts`); it is made again only when its bytes are needed after all.
 struct Piece<'b> {
@@ -447,24 +488,27 @@ struct Piece<'b> {
 }
 
 impl Build<'_> {
-    /// Writes `rustpack/` for this theme/locale, with the previous release's files carried in. On
-    /// any failure the folder does not exist.
+    /// Writes `rustpack/` for this theme/locale, with the previous release's files carried in. The
+    /// folder is built under a temporary name and swapped in whole. When the build fails the folder
+    /// does not exist: an earlier one would describe sources that no longer pass. When only the swap
+    /// fails the earlier folder is put back.
     pub fn run(&self) -> Result<(Manifest, Carried), Error> {
         let target = self.out_dir.join("rustpack");
-        let tmp = self.out_dir.join(format!("rustpack.tmp-{}", std::process::id()));
+        let tmp = self.out_dir.join(format!("{TMP_PREFIX}{}", std::process::id()));
         std::fs::create_dir_all(&self.out_dir).map_err(|e| Error::io(&self.out_dir, e))?;
-        let res = remove(&tmp).and_then(|()| self.write_into(&tmp)).and_then(|m| {
-            remove(&target)?;
-            std::fs::rename(&tmp, &target).map_err(|e| Error::io(&target, e))?;
-            Ok(m)
-        });
-        if let Ok((m, _)) = &res {
-            self.remember(&target, m);
-        } else {
+        sweep_leftovers(&self.out_dir);
+        let built = remove(&tmp).and_then(|()| self.write_into(&tmp));
+        let Ok(built) = built else {
             let _ = remove(&tmp);
             let _ = remove(&target);
+            return built;
+        };
+        if let Err(e) = swap_in(&tmp, &target, &self.out_dir.join(format!("{OLD_PREFIX}{}", std::process::id()))) {
+            let _ = remove(&tmp);
+            return Err(e);
         }
-        res
+        self.remember(&target, &built.0);
+        Ok(built)
     }
 
     /// Notes the finished files of this folder, so that a later folder of this run that needs the
@@ -507,9 +551,7 @@ impl Build<'_> {
     fn piece<'b>(&self, key: Option<&String>, name: &str, mods: &'b BTreeMap<String, String>) -> Result<Piece<'b>, Error> {
         let hint = self.hint(key);
         let recipe = crate::timing::time(Phase::Hash, || self.recipe(mods, hint));
-        let known = recipe
-            .and_then(|r| self.br.cache.texts.lock().ok().and_then(|t| t.get(&r).cloned()))
-            .filter(|c| c.modules.iter().eq(mods.keys()));
+        let known = recipe.and_then(|r| self.br.cache.texts.lock().ok().and_then(|t| t.get(&r).cloned())).filter(|c| c.modules.iter().eq(mods.keys()));
         let (checked, text) = if let Some(c) = known {
             (c, None)
         } else {

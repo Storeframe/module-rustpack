@@ -322,10 +322,7 @@ impl<'a> Scanner<'a> {
                 f.merge(&sub);
             } else if ui && self.defs.by_name.contains_key(v) {
                 self.definition(v, f);
-            } else if depth < DI_DEPTH
-                && (v.contains("\\Block\\") || v.contains("\\Component\\") || v.contains("\\ViewModel\\"))
-                && self.is_class(v)
-            {
+            } else if depth < DI_DEPTH && (v.contains("\\Block\\") || v.contains("\\Component\\") || v.contains("\\ViewModel\\")) && self.is_class(v) {
                 let sub = self.class(v, depth + 1, ui);
                 f.merge(&sub);
             }
@@ -363,12 +360,7 @@ impl<'a> Scanner<'a> {
         if depth < DI_DEPTH {
             let args: Vec<String> = {
                 let is_class = |n: &str| self.is_class(n);
-                [name.as_str(), concrete.as_str()]
-                    .iter()
-                    .flat_map(|c| self.di.argument_classes(c, &is_class))
-                    .collect::<BTreeSet<_>>()
-                    .into_iter()
-                    .collect()
+                [name.as_str(), concrete.as_str()].iter().flat_map(|c| self.di.argument_classes(c, &is_class)).collect::<BTreeSet<_>>().into_iter().collect()
             };
             for a in args {
                 let sub = self.class(&a, depth + 1, ui);
@@ -509,11 +501,7 @@ impl<'a> Scanner<'a> {
                     inserts.extend(ui::inserted(e));
                 }
                 if e.name == "block" {
-                    blocks.push(Block {
-                        class: e.attr("class").map(str::to_string),
-                        template: e.attr("template").map(str::to_string),
-                        removed: false,
-                    });
+                    blocks.push(Block { class: e.attr("class").map(str::to_string), template: e.attr("template").map(str::to_string), removed: false });
                 }
             });
         }

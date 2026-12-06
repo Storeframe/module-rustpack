@@ -35,7 +35,11 @@ const PROVIDER_SHA: &str = "e3943ee63863acb775b1fca0a0f6af0cafdd42b22bec4ac49340
 const PB_WYSIWYG_SHA: &str = "dbcfe47f47afb1769e158f8fc1fabcc1ad6b8a068114395793eabb6f4b94f4a8";
 
 /// `grid_rows_early`: the two methods added to the stock grid provider (see the table entry).
-const ROWS_EARLY: &str = concat!("resolver(this.reload,this);this.rpArm();return this;},", r#"rpArm:function(){var s=this,n=4,left=400,sent=0,last='';(function hop(){s.rpT=setTimeout(function(){var st,all,kids={},ok,reg,id,m,key;try{if(!s.firstLoad||s.rpOff||--left<0){return;}st=s.storage();all=registry.filter({ns:s.ns});ok=!!st&&all.some(function(c){return c!==s&&c.provider===s.name;});all.forEach(function(c){kids[c.parentName]=(kids[c.parentName]||0)+1;});ok=ok&&all.every(function(c){return!c.initChildCount||kids[c.name]>=c.initChildCount;});if(ok){reg=require.s.contexts._.registry;for(id in reg){m=reg[id];if(m&&m.fetched&&!m.inited&&!m.error){ok=false;break;}}}if(!ok){n=4;}else if((key=JSON.stringify([s.params,_.omit(st.requestConfig,'data')]))!==last){last=key;n=4;if(s.rpReq){if(s.rpReq.abort){s.rpReq.abort();}s.rpReq=s.rpP=null;}}else if(!s.rpReq&&--n<=0){if(sent>=2){return;}sent++;s.rpP=[utils.copy(s.params),utils.copy(_.omit(st.requestConfig,'data'))];s.rpReq=st.getData(s.params);}hop();}catch(e){s.rpOff=1;}},5);})();},rpTake:function(o){var q=this.rpReq,p=this.rpP,st;this.rpOff=1;clearTimeout(this.rpT);this.rpReq=this.rpP=null;if(!q){return null;}try{st=this.storage();if(!(o&&o.refresh)&&q.state()!=='rejected'&&_.isEqual(p,[this.params,_.omit(st.requestConfig,'data')])){return q;}}catch(e){}if(q.abort){q.abort();}return null;},"#, "initStorage:");
+const ROWS_EARLY: &str = concat!(
+    "resolver(this.reload,this);this.rpArm();return this;},",
+    r#"rpArm:function(){var s=this,n=4,left=400,sent=0,last='';(function hop(){s.rpT=setTimeout(function(){var st,all,kids={},ok,reg,id,m,key;try{if(!s.firstLoad||s.rpOff||--left<0){return;}st=s.storage();all=registry.filter({ns:s.ns});ok=!!st&&all.some(function(c){return c!==s&&c.provider===s.name;});all.forEach(function(c){kids[c.parentName]=(kids[c.parentName]||0)+1;});ok=ok&&all.every(function(c){return!c.initChildCount||kids[c.name]>=c.initChildCount;});if(ok){reg=require.s.contexts._.registry;for(id in reg){m=reg[id];if(m&&m.fetched&&!m.inited&&!m.error){ok=false;break;}}}if(!ok){n=4;}else if((key=JSON.stringify([s.params,_.omit(st.requestConfig,'data')]))!==last){last=key;n=4;if(s.rpReq){if(s.rpReq.abort){s.rpReq.abort();}s.rpReq=s.rpP=null;}}else if(!s.rpReq&&--n<=0){if(sent>=2){return;}sent++;s.rpP=[utils.copy(s.params),utils.copy(_.omit(st.requestConfig,'data'))];s.rpReq=st.getData(s.params);}hop();}catch(e){s.rpOff=1;}},5);})();},rpTake:function(o){var q=this.rpReq,p=this.rpP,st;this.rpOff=1;clearTimeout(this.rpT);this.rpReq=this.rpP=null;if(!q){return null;}try{st=this.storage();if(!(o&&o.refresh)&&q.state()!=='rejected'&&_.isEqual(p,[this.params,_.omit(st.requestConfig,'data')])){return q;}}catch(e){}if(q.abort){q.abort();}return null;},"#,
+    "initStorage:"
+);
 
 /// `pagebuilder_on_open`, `initialize`: watch the field's root nodes instead of building.
 const PB_WHEN_SEEN: &str = concat!(
@@ -101,10 +105,7 @@ pub const ALL: &[Transform] = &[
             module: "Magento_PageBuilder/js/form/element/wysiwyg",
             proven: &[PB_WYSIWYG_SHA],
             edits: &[
-                Edit {
-                    from: "this.wysiwygConfigData()['pagebuilder_content_snapshot']){this.initPageBuilder();}\nreturn this;},initObservable:",
-                    to: PB_WHEN_SEEN,
-                },
+                Edit { from: "this.wysiwygConfigData()['pagebuilder_content_snapshot']){this.initPageBuilder();}\nreturn this;},initObservable:", to: PB_WHEN_SEEN },
                 Edit { from: "this.initPageBuilder();this.toggleFullScreen();},initPageBuilder:function(){", to: PB_EDIT_WAITS },
             ],
         }],

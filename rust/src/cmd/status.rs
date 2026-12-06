@@ -11,11 +11,8 @@ pub fn run(t: &Target, out: &mut dyn Write) -> Result<(), Error> {
         None => crate::analysis::static_theme_dir(&t.root, &t.area, &t.theme),
     };
     let locales: Vec<String> = if t.locales.is_empty() {
-        let mut v: Vec<String> = std::fs::read_dir(&sdir)
-            .map_err(|e| Error::input(&sdir, e))?
-            .filter_map(Result::ok)
-            .map(|e| e.file_name().to_string_lossy().into_owned())
-            .collect();
+        let mut v: Vec<String> =
+            std::fs::read_dir(&sdir).map_err(|e| Error::input(&sdir, e))?.filter_map(Result::ok).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
         v.sort();
         v
     } else {

@@ -1,0 +1,4 @@
+# The code is written to a wide line: a statement stays on one line where it fits. These two settings
+# are the ones that leave the most existing lines as they are.
+max_width = 174
+use_small_heuristics = "Max"

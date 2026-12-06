@@ -11,6 +11,14 @@ pub struct Cli {
     pub command: Option<Command>,
 }
 
+/// A value that becomes one folder or file name (`--locale`, `--handle`): it must be a single plain
+/// path segment. A locale is joined into the folder whose `rustpack/` is replaced and a handle
+/// starts a bundle file name, so a separator, `.` or `..` would point either outside that folder.
+fn plain_segment(v: &str) -> Result<String, String> {
+    let plain = !v.is_empty() && v != "." && v != ".." && !v.contains(['/', '\\', '\0']);
+    if plain { Ok(v.to_string()) } else { Err("not a single plain name (no `/`, `\\`, `.` or `..`)".into()) }
+}
+
 /// Which release, area, theme and locales.
 #[derive(Args, Debug)]
 pub struct Target {
@@ -24,7 +32,7 @@ pub struct Target {
     #[arg(long)]
     pub theme: String,
     /// Locale folder(s); all deployed locales when omitted
-    #[arg(long = "locale")]
+    #[arg(long = "locale", value_parser = plain_segment)]
     pub locales: Vec<String>,
     /// Write `rustpack/` under `<out>/<area>/<Vendor>/<theme>/<locale>/` instead of the release
     #[arg(long)]
@@ -51,7 +59,7 @@ pub enum Command {
         #[command(flatten)]
         target: Target,
         /// Only these page handles (default: every page handle of the area)
-        #[arg(long = "handle")]
+        #[arg(long = "handle", value_parser = plain_segment)]
         handles: Vec<String>,
         /// The previous release's `pub/static` folder: its bundle files that this build does not
         /// produce are copied in (not listed in the new manifest). Missing: nothing is carried.

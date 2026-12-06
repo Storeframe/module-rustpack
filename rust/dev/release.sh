@@ -1,7 +1,9 @@
 #!/bin/sh
 # Release builds of the two binaries from this source and lock file, in the capped cargo container
 # (dev/cargo.sh). Linked against glibc, not musl: musl's allocator is slow under many threads. The
-# toolchain image is Debian 12, so the binaries need glibc 2.36 or newer on the host.
+# toolchain image is Debian 12 (glibc 2.36), but the newest glibc symbols the binaries ask for are
+# those of 2.34, so they need glibc 2.34 or newer on the host. To check a built binary:
+#   objdump -T <binary> | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1
 # Writes <out>/rustpack-x86_64 and <out>/rustpack-aarch64, each with a .sha256.
 # usage: dev/release.sh <out-dir>
 set -eu

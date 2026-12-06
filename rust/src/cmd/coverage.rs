@@ -83,10 +83,7 @@ struct Screen {
 
 fn screens(arg: &[String]) -> Result<Vec<Screen>, Error> {
     if arg.is_empty() {
-        return Ok(SCREENS
-            .iter()
-            .map(|(n, h)| Screen { name: (*n).to_string(), handles: h.iter().map(|s| (*s).to_string()).collect() })
-            .collect());
+        return Ok(SCREENS.iter().map(|(n, h)| Screen { name: (*n).to_string(), handles: h.iter().map(|s| (*s).to_string()).collect() }).collect());
     }
     arg.iter()
         .map(|s| {
@@ -158,7 +155,16 @@ pub fn run(t: &Target, rep: &Report<'_>, out: &mut dyn Write) -> Result<(), Erro
     let start = std::time::Instant::now();
     let locales = if t.locales.is_empty() { vec!["en_US".to_string()] } else { t.locales.clone() };
     let features = crate::features::Features::load(&t.root, &t.features)?;
-    let analysis = Analysis::run(&Options { root: &t.root, area: &t.area, theme: &t.theme, locales: &locales[..1], handles: &handles, threads: t.threads, features, dev_symlinks: false })?;
+    let analysis = Analysis::run(&Options {
+        root: &t.root,
+        area: &t.area,
+        theme: &t.theme,
+        locales: &locales[..1],
+        handles: &handles,
+        threads: t.threads,
+        features,
+        dev_symlinks: false,
+    })?;
     let elapsed = start.elapsed();
     let loc: &LocaleResult = &analysis.locales[0];
     let graph = &loc.graph;
@@ -177,13 +183,7 @@ pub fn run(t: &Target, rep: &Report<'_>, out: &mut dyn Write) -> Result<(), Erro
         graph.file_counts().0,
         analysis.shop.modules.len()
     );
-    let _ = writeln!(
-        out,
-        "mixin targets: {} in config, {} in the reference list, {} in both",
-        own_mix.len(),
-        mix.len(),
-        own_mix.intersection(&mix).count()
-    );
+    let _ = writeln!(out, "mixin targets: {} in config, {} in the reference list, {} in both", own_mix.len(), mix.len(), own_mix.intersection(&mix).count());
     let _ = writeln!(
         out,
         "requirejs-config: {} config calls, {} global deps; core: {} roots, {} bundled modules",
@@ -283,18 +283,24 @@ pub fn run(t: &Target, rep: &Report<'_>, out: &mut dyn Write) -> Result<(), Erro
         if cov < bar {
             failed.push(format!("{} {cov:.1}%", s.name));
         }
-        rows.push((s.name.clone(), cov, bundleable.len(), ref_ids.len(), rp_set.len(), srvbx.len(), pct(rp_set.len(), srvbx.len()) / 100.0, pct(bytes, srvbx_bytes) / 100.0, extras.len()));
+        rows.push((
+            s.name.clone(),
+            cov,
+            bundleable.len(),
+            ref_ids.len(),
+            rp_set.len(),
+            srvbx.len(),
+            pct(rp_set.len(), srvbx.len()) / 100.0,
+            pct(bytes, srvbx_bytes) / 100.0,
+            extras.len(),
+        ));
     }
     let _ = writeln!(out, "\n| Screen | Coverage | Ref (bundleable/all) | Rustpack | srvBx | Ratio count | Ratio bytes | Extras |");
     let _ = writeln!(out, "|---|---|---|---|---|---|---|---|");
     for (n, c, b, r, p, x, rc, rb, e) in &rows {
         let _ = writeln!(out, "| {n} | {c:.1}% | {b}/{r} | {p} | {x} | {rc:.2} | {rb:.2} | {e} |");
     }
-    if failed.is_empty() {
-        Ok(())
-    } else {
-        Err(Error::Coverage(format!("below {bar}%: {}", failed.join(", "))))
-    }
+    if failed.is_empty() { Ok(()) } else { Err(Error::Coverage(format!("below {bar}%: {}", failed.join(", ")))) }
 }
 
 fn collect_ids(dir: &Path, base: &Path, out: &mut Vec<String>) {

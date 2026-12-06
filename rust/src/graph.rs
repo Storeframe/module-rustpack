@@ -107,8 +107,20 @@ struct Memo {
     edges: HashMap<String, std::sync::Arc<[String]>>,
 }
 
-fn walk_js(dir: &Path, base: &Path, out: &mut Vec<String>, html: &mut HashSet<String>) {
+/// How deep below the theme/locale folder files are looked for. Deployed static files sit a
+/// handful of folders deep; a chain of folder links that never ends is cut off here.
+const WALK_DEPTH_MAX: usize = 64;
+
+/// Lists the `.js` and `.html` files below `dir`, named from `base`. Folder links are followed, as
+/// developer mode deploys them; `above` holds the real paths of the folders being walked, so a link
+/// back to one of them is not entered again.
+fn walk_js(dir: &Path, base: &Path, above: &mut Vec<PathBuf>, out: &mut Vec<String>, html: &mut HashSet<String>) {
+    let Ok(here) = std::fs::canonicalize(dir) else { return };
+    if above.len() >= WALK_DEPTH_MAX || above.contains(&here) {
+        return;
+    }
     let Ok(rd) = std::fs::read_dir(dir) else { return };
+    above.push(here);
     for e in rd.filter_map(Result::ok) {
         let p = e.path();
         let Ok(rel) = p.strip_prefix(base) else { continue };
@@ -117,51 +129,44 @@ fn walk_js(dir: &Path, base: &Path, out: &mut Vec<String>, html: &mut HashSet<St
             continue;
         }
         if p.is_dir() {
-            walk_js(&p, base, out, html);
+            walk_js(&p, base, above, out, html);
         } else if rel.ends_with(".js") {
             out.push(rel);
         } else if rel.ends_with(".html") {
             html.insert(rel);
         }
     }
+    above.pop();
 }
 
 /// One JS file as read: its name below the folder, its analysis, the sha256 of its bytes.
 type Analyzed = (String, JsInfo, [u8; 32]);
 
-/// Parses every file with `std::thread::scope`, at most `threads` at a time.
-fn analyze_all(dir: &Path, rels: Vec<String>, threads: usize) -> Vec<Analyzed> {
-    let chunks: Vec<Vec<String>> = {
-        let n = threads.max(1);
-        let mut c: Vec<Vec<String>> = vec![Vec::new(); n];
-        for (i, r) in rels.into_iter().enumerate() {
-            c[i % n].push(r);
-        }
-        c
+/// Reads and parses one file. `None` for a name that does not lead to a regular file: a link whose
+/// target is gone or is a folder, or a file removed since the folder was listed. Its id then has no
+/// file and stays out of every bundle. A file that is there and cannot be read is an error: the
+/// folder was not read as a whole, and bundles made from the rest would hide that.
+fn analyze_one(dir: &Path, rel: &str) -> Result<Option<Analyzed>, String> {
+    let path = dir.join(rel);
+    let bytes = match crate::timing::time(crate::timing::Phase::Read, || std::fs::read(&path)) {
+        Ok(b) => b,
+        Err(_) if !path.is_file() => return Ok(None),
+        Err(e) => return Err(format!("{}: {e}", path.display())),
     };
-    std::thread::scope(|s| {
-        let handles: Vec<_> = chunks
-            .into_iter()
-            .map(|chunk| {
-                s.spawn(move || {
-                    chunk
-                        .into_iter()
-                        .filter_map(|rel| {
-                            let bytes = crate::timing::time(crate::timing::Phase::Read, || std::fs::read(dir.join(&rel)).ok())?;
-                            let _t = crate::timing::span(crate::timing::Phase::Parse);
-                            let sha = crate::bundle::sha256(&bytes);
-                            let info = match String::from_utf8(bytes) {
-                                Ok(src) => (*jsfile::analyzed_as(sha, &src)).clone(),
-                                Err(_) => JsInfo { shape: Shape::Unparsable, deps: Vec::new(), strict: false, children: Vec::new(), strings: Vec::new() },
-                            };
-                            Some((rel, info, sha))
-                        })
-                        .collect::<Vec<_>>()
-                })
-            })
-            .collect();
-        handles.into_iter().filter_map(|h| h.join().ok()).flatten().collect()
-    })
+    let _t = crate::timing::span(crate::timing::Phase::Parse);
+    let sha = crate::bundle::sha256(&bytes);
+    let info = match String::from_utf8(bytes) {
+        Ok(src) => (*jsfile::analyzed_as(sha, &src)).clone(),
+        Err(_) => JsInfo { shape: Shape::Unparsable, deps: Vec::new(), strict: false, children: Vec::new(), strings: Vec::new() },
+    };
+    Ok(Some((rel.to_string(), info, sha)))
+}
+
+/// Reads and parses every file on up to `threads` threads. A file that cannot be read and a thread
+/// that died are errors: no file is left out without a word.
+fn analyze_all(dir: &Path, rels: &[String], threads: usize) -> Result<Vec<Analyzed>, String> {
+    let read = crate::par::map(threads, rels, |rel| analyze_one(dir, rel)).ok_or_else(|| format!("{}: parse thread failed", dir.display()))?;
+    Ok(read.into_iter().collect::<Result<Vec<_>, String>>()?.into_iter().flatten().collect())
 }
 
 impl Graph {
@@ -179,10 +184,10 @@ impl Graph {
         let real_dir = std::fs::canonicalize(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let mut rels = Vec::new();
         let mut html = HashSet::new();
-        crate::timing::time(crate::timing::Phase::Discover, || walk_js(dir, dir, &mut rels, &mut html));
+        crate::timing::time(crate::timing::Phase::Discover, || walk_js(dir, dir, &mut Vec::new(), &mut rels, &mut html));
         let mut files = HashMap::new();
         let mut shas = HashMap::new();
-        for (rel, info, sha) in analyze_all(dir, rels, threads) {
+        for (rel, info, sha) in analyze_all(dir, &rels, threads)? {
             shas.insert(rel.clone(), sha);
             files.insert(rel, info);
         }
@@ -243,9 +248,10 @@ impl Graph {
         let link = self.dir.join(file);
         match std::fs::canonicalize(&link) {
             Ok(real) if real.starts_with(&self.real_dir) => true,
-            Ok(real) => self.dev_root.as_deref().is_some_and(|root| {
-                std::fs::symlink_metadata(&link).is_ok_and(|m| m.file_type().is_symlink()) && allowed_dev_target(root, &link, &real)
-            }),
+            Ok(real) => self
+                .dev_root
+                .as_deref()
+                .is_some_and(|root| std::fs::symlink_metadata(&link).is_ok_and(|m| m.file_type().is_symlink()) && allowed_dev_target(root, &link, &real)),
             Err(_) => false,
         }
     }

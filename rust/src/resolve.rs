@@ -142,11 +142,7 @@ impl Resolver {
         if url.split('/').any(|s| s == "..") {
             return None;
         }
-        Some(if self.minify {
-            format!("{}.min.js", url.strip_suffix(".min").unwrap_or(&url))
-        } else {
-            format!("{url}.js")
-        })
+        Some(if self.minify { format!("{}.min.js", url.strip_suffix(".min").unwrap_or(&url)) } else { format!("{url}.js") })
     }
 }
 

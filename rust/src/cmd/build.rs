@@ -2,9 +2,9 @@
 
 use crate::analysis::{Analysis, Options};
 use crate::bundle::{BrReuse, Build, Seen};
-use crate::features::Features;
 use crate::cli::Target;
 use crate::error::Error;
+use crate::features::Features;
 use crate::{carry, dedupe, transform};
 use std::fmt::Write as _;
 use std::io::Write;
@@ -33,16 +33,7 @@ pub fn run(t: &Target, handles: &[String], previous: Option<&Path>, split: Optio
     let features = Features::load(&t.root, &t.features)?;
     let switches = switches(t)?;
     let now = read_split(split.filter(|_| t.area == ADMIN_AREA))?;
-    let a = Analysis::run(&Options {
-        root: &t.root,
-        area: &t.area,
-        theme: &t.theme,
-        locales: &t.locales,
-        handles,
-        threads: t.threads,
-        features,
-        dev_symlinks,
-    })?;
+    let a = Analysis::run(&Options { root: &t.root, area: &t.area, theme: &t.theme, locales: &t.locales, handles, threads: t.threads, features, dev_symlinks })?;
     let cache = Seen::default();
     // earlier .br files: the area's other rustpack/ folders of this release (themes built before
     // this one) and the previous release's folder of each locale
@@ -71,12 +62,7 @@ pub fn run(t: &Target, handles: &[String], previous: Option<&Path>, split: Optio
             transforms: &plan,
             br: BrReuse {
                 cache: &cache,
-                dirs: prev
-                    .as_ref()
-                    .map(|p| p.join(&t.area).join(&t.theme).join(&l.locale).join("rustpack"))
-                    .into_iter()
-                    .chain(area_dirs.iter().cloned())
-                    .collect(),
+                dirs: prev.as_ref().map(|p| p.join(&t.area).join(&t.theme).join(&l.locale).join("rustpack")).into_iter().chain(area_dirs.iter().cloned()).collect(),
             },
             threads: t.threads,
         };
@@ -215,10 +201,7 @@ pub const SWITCHES_ENV: &str = "RUSTPACK_SWITCHES";
 /// analysis and the whole build took, and where that time went.
 fn say_work(out: &mut dyn Write, seen: &Seen, analysed: std::time::Duration, start: Instant, a: &Analysis) {
     let (compressed, taken) = seen.brotli_counts();
-    let _ = writeln!(
-        out,
-        "brotli: {compressed} bundles compressed now, {taken} taken from an earlier folder (the previous release or another theme of this deploy)"
-    );
+    let _ = writeln!(out, "brotli: {compressed} bundles compressed now, {taken} taken from an earlier folder (the previous release or another theme of this deploy)");
     let _ = writeln!(
         out,
         "analysis {:.2}s, total {:.2}s; templates not found: {}; unreadable XML files: {}",

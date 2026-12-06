@@ -40,15 +40,14 @@ fn read(path: &Path) -> Result<String, Error> {
     std::fs::read_to_string(path).map_err(|e| Error::input(path, e))
 }
 
-/// Reads a file that may be missing; unreadable or non-UTF-8 text counts as missing.
+/// Reads a file that may be missing; an unreadable file counts as missing. Bytes that are not UTF-8
+/// are read as U+FFFD, so the rest of the file still counts.
 pub fn read_opt(path: &Path) -> Option<String> {
     std::fs::read(path).ok().map(|b| String::from_utf8_lossy(&b).into_owned())
 }
 
 fn subdirs(dir: &Path) -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
-        .map(|rd| rd.filter_map(Result::ok).map(|e| e.path()).filter(|p| p.is_dir()).collect())
-        .unwrap_or_default();
+    let mut v: Vec<PathBuf> = std::fs::read_dir(dir).map(|rd| rd.filter_map(Result::ok).map(|e| e.path()).filter(|p| p.is_dir()).collect()).unwrap_or_default();
     v.sort();
     v
 }
@@ -98,24 +97,14 @@ impl Shop {
                 }
             }
         }
-        let modules: Vec<Module> = enabled
-            .into_iter()
-            .filter_map(|n| module_dirs.get(&n).map(|d| Module { name: n.clone(), dir: d.clone() }))
-            .collect();
+        let modules: Vec<Module> = enabled.into_iter().filter_map(|n| module_dirs.get(&n).map(|d| Module { name: n.clone(), dir: d.clone() })).collect();
         let mut themes = HashMap::new();
         for (name, dir) in theme_dirs {
-            let parent = read_opt(&dir.join("theme.xml")).and_then(|x| {
-                crate::xml::parse(&x)
-                    .ok()
-                    .and_then(|el| el.children_named("parent").next().map(|p| p.text().to_string()))
-                    .filter(|p| !p.is_empty())
-            });
+            let parent = read_opt(&dir.join("theme.xml"))
+                .and_then(|x| crate::xml::parse(&x).ok().and_then(|el| el.children_named("parent").next().map(|p| p.text().to_string())).filter(|p| !p.is_empty()));
             themes.insert(name, Theme { dir, parent });
         }
-        let mut psr4: Vec<(String, Vec<PathBuf>)> = modules
-            .iter()
-            .map(|m| (format!("{}\\", m.name.replacen('_', "\\", 1)), vec![m.dir.clone()]))
-            .collect();
+        let mut psr4: Vec<(String, Vec<PathBuf>)> = modules.iter().map(|m| (format!("{}\\", m.name.replacen('_', "\\", 1)), vec![m.dir.clone()])).collect();
         if let Some(src) = read_opt(&root.join("vendor/composer/autoload_psr4.php")) {
             for (p, dirs) in lex::composer_psr4(&src) {
                 psr4.push((p, dirs.into_iter().map(|d| root.join(d)).collect()));

@@ -152,7 +152,16 @@ fn names_outside_one_plain_segment_are_never_carried() {
     std::fs::write(d.join("abs.js"), text).unwrap();
     std::fs::write(prev.join("sub/x.js"), text).unwrap();
     std::fs::write(prev.join(".h.js"), text).unwrap();
-    let mk = |file: String, min_file: String| BundleEntry { file, min_file, sha256: sha.clone(), bytes: text.len(), modules: vec![], br_sha256: None, br_bytes: None, paths: BTreeMap::new() };
+    let mk = |file: String, min_file: String| BundleEntry {
+        file,
+        min_file,
+        sha256: sha.clone(),
+        bytes: text.len(),
+        modules: vec![],
+        br_sha256: None,
+        br_bytes: None,
+        paths: BTreeMap::new(),
+    };
     let abs = d.join("abs.js").to_string_lossy().into_owned();
     let handles = vec![
         ("up", mk("../x.js".into(), "../x.min.js".into())),
@@ -263,12 +272,20 @@ fn says_which_bundles_differ_from_the_previous_release() {
     std::fs::create_dir_all(&new).unwrap();
     let old = manifest(
         entry(&prev, "core", "define('core/x',[],1);"),
-        vec![("same", entry(&prev, "same", "define('same/x',[],1);")), ("edited", entry(&prev, "edited", "define('edited/x',[],1);")), ("dropped", entry(&prev, "dropped", "define('dropped/x',[],1);"))],
+        vec![
+            ("same", entry(&prev, "same", "define('same/x',[],1);")),
+            ("edited", entry(&prev, "edited", "define('edited/x',[],1);")),
+            ("dropped", entry(&prev, "dropped", "define('dropped/x',[],1);")),
+        ],
     );
     save(&prev, &old);
     let m = manifest(
         entry(&new, "core", "define('core/x',[],1);"),
-        vec![("same", entry(&new, "same", "define('same/x',[],1);")), ("edited", entry(&new, "edited", "define('edited/x',[],2);")), ("fresh", entry(&new, "fresh", "define('fresh/x',[],1);"))],
+        vec![
+            ("same", entry(&new, "same", "define('same/x',[],1);")),
+            ("edited", entry(&new, "edited", "define('edited/x',[],2);")),
+            ("fresh", entry(&new, "fresh", "define('fresh/x',[],1);")),
+        ],
     );
     let c = carry(&prev, &new, &m).unwrap();
     assert_eq!(c.same, 2, "core and `same`: {c:?}");

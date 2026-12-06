@@ -6,8 +6,7 @@
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{
-    ArrayExpressionElement, Argument, AssignmentOperator, AssignmentTarget, BindingPattern, Expression,
-    ObjectPropertyKind, PropertyKey, Statement, UnaryOperator,
+    Argument, ArrayExpressionElement, AssignmentOperator, AssignmentTarget, BindingPattern, Expression, ObjectPropertyKind, PropertyKey, Statement, UnaryOperator,
 };
 use oxc_parser::Parser;
 use oxc_span::SourceType;
@@ -41,9 +40,7 @@ pub struct RjsConfig {
 fn to_value(e: &Expression<'_>) -> Value {
     match e.without_parentheses() {
         Expression::StringLiteral(s) => s.value.as_str().map_or(Value::Null, |v| Value::String(v.to_string())),
-        Expression::TemplateLiteral(t) if t.expressions.is_empty() && t.quasis.len() == 1 => {
-            Value::String(t.quasis[0].value.raw.as_str().to_string())
-        }
+        Expression::TemplateLiteral(t) if t.expressions.is_empty() && t.quasis.len() == 1 => Value::String(t.quasis[0].value.raw.as_str().to_string()),
         Expression::BooleanLiteral(b) => Value::Bool(b.value),
         Expression::NumericLiteral(n) => serde_json::Number::from_f64(n.value).map_or(Value::Null, Value::Number),
         Expression::UnaryExpression(u) if u.operator == UnaryOperator::LogicalNot => match &u.argument {
@@ -413,8 +410,7 @@ impl RjsConfig {
         if let Some(Value::Object(mx)) = obj("config").get("mixins") {
             for (target, mods) in mx {
                 if let Value::Object(mods) = mods {
-                    let on: Vec<String> =
-                        mods.iter().filter(|(_, v)| v.as_bool() == Some(true)).map(|(k, _)| k.clone()).collect();
+                    let on: Vec<String> = mods.iter().filter(|(_, v)| v.as_bool() == Some(true)).map(|(k, _)| k.clone()).collect();
                     c.mixins.insert(target.clone(), on);
                 }
             }

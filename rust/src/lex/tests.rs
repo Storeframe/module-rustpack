@@ -35,10 +35,7 @@ fn config_php_and_registration() {
     let cfg = "<?php\nreturn [\n    'modules' => [\n        'Magento_Store' => 1,\n        'Magento_Off' => 0,\n        'Vendor_X' => 1,\n    ],\n    'scopes' => []];";
     assert_eq!(enabled_modules(cfg), vec!["Magento_Store", "Vendor_X"]);
     let reg = "<?php\nuse Magento\\Framework\\Component\\ComponentRegistrar;\nComponentRegistrar::register(ComponentRegistrar::MODULE, 'Vendor_X', __DIR__ . '/src');";
-    assert_eq!(
-        registrations(reg),
-        vec![Registration { kind: "MODULE".into(), name: "Vendor_X".into(), subdir: Some("src".into()) }]
-    );
+    assert_eq!(registrations(reg), vec![Registration { kind: "MODULE".into(), name: "Vendor_X".into(), subdir: Some("src".into()) }]);
 }
 
 #[test]

@@ -3,10 +3,7 @@
 //! `define`, or anything else; its dependencies, `defaults` child components and template names.
 
 use oxc_allocator::Allocator;
-use oxc_ast::ast::{
-    ArrayExpressionElement, Argument, ArrowFunctionBody, BindingPattern, CallExpression, Expression, ObjectPropertyKind, Statement,
-    UnaryOperator,
-};
+use oxc_ast::ast::{Argument, ArrayExpressionElement, ArrowFunctionBody, BindingPattern, CallExpression, Expression, ObjectPropertyKind, Statement, UnaryOperator};
 use oxc_parser::config::TokensParserConfig;
 use oxc_parser::{Kind, Parser, Token};
 use oxc_span::{GetSpan, SourceType};
@@ -99,8 +96,10 @@ fn strip_comments(s: &str) -> String {
         let c = b[i];
         if let Some(q) = quote {
             if c == b'\\' && i + 1 < b.len() {
-                out.push_str(&s[i..i + 2]);
-                i += 2;
+                // the backslash and the whole character after it, which may be several bytes long
+                let end = i + 1 + s[i + 1..].chars().next().map_or(1, char::len_utf8);
+                out.push_str(&s[i..end]);
+                i = end;
                 continue;
             }
             if c == q {
@@ -519,9 +518,7 @@ fn pure(e: &Expression<'_>) -> bool {
 fn helper(s: &Statement<'_>) -> bool {
     match s {
         Statement::FunctionDeclaration(_) => true,
-        Statement::VariableDeclaration(v) => v.declarations.iter().all(|d| {
-            matches!(d.id, BindingPattern::BindingIdentifier(_)) && d.init.as_ref().is_none_or(pure)
-        }),
+        Statement::VariableDeclaration(v) => v.declarations.iter().all(|d| matches!(d.id, BindingPattern::BindingIdentifier(_)) && d.init.as_ref().is_none_or(pure)),
         _ => false,
     }
 }

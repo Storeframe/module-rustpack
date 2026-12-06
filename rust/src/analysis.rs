@@ -6,8 +6,8 @@ use crate::features::Features;
 use crate::graph::{self, Graph};
 use crate::layout::{self, Declared, LayoutIndex, XmlCache};
 use crate::scan::{Found, HandleScan, Scanner};
-use crate::sysconfig;
 use crate::shop::Shop;
+use crate::sysconfig;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -93,9 +93,7 @@ pub fn loads_requirejs(root: &Path, area: &str, theme: &str) -> Result<bool, Err
     let files: Vec<PathBuf> = handles.iter().flat_map(|h| index.files(h).to_vec()).collect();
     let mut d = Declared::default();
     d.collect(&mut cache, &files);
-    Ok(d.head_assets.contains(REQUIREJS_ASSET)
-        && !d.head_removed.contains(REQUIREJS_ASSET)
-        && !d.blocks.get(REQUIREJS_BLOCK).is_some_and(|b| b.removed))
+    Ok(d.head_assets.contains(REQUIREJS_ASSET) && !d.head_removed.contains(REQUIREJS_ASSET) && !d.blocks.get(REQUIREJS_BLOCK).is_some_and(|b| b.removed))
 }
 
 /// The `pub/static/<area>/<Vendor>/<theme>` folder.
@@ -172,9 +170,7 @@ impl Analysis {
                 let modules = graph::bundleable(&closure)
                     .into_iter()
                     .filter(|(id, file)| {
-                        !core.contains_key(id)
-                            && !form.is_some_and(|f| f.contains_key(id))
-                            && (!graph.is_library(file) || graph.file_bytes(file) <= HANDLE_LIBRARY_MAX)
+                        !core.contains_key(id) && !form.is_some_and(|f| f.contains_key(id)) && (!graph.is_library(file) || graph.file_bytes(file) <= HANDLE_LIBRARY_MAX)
                     })
                     .collect();
                 handles.insert(h.clone(), HandleResult { includes: scan.handles.clone(), roots: scan.found.clone(), modules });

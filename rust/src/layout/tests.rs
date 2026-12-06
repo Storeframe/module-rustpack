@@ -34,7 +34,11 @@ fn later_files_set_templates_and_remove_blocks() {
     let d = std::env::temp_dir().join(format!("rustpack-layout2-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     write(&d, "a.xml", r#"<page><body><block class="V\M\Block\A" name="a" template="V_M::a.phtml"/><block name="b" template="V_M::b.phtml"/></body></page>"#);
-    write(&d, "b.xml", r#"<page><body><referenceBlock name="a"><action method="setTemplate"><argument name="t" xsi:type="string">V_M::a2.phtml</argument></action></referenceBlock><referenceBlock name="b" remove="true"/></body></page>"#);
+    write(
+        &d,
+        "b.xml",
+        r#"<page><body><referenceBlock name="a"><action method="setTemplate"><argument name="t" xsi:type="string">V_M::a2.phtml</argument></action></referenceBlock><referenceBlock name="b" remove="true"/></body></page>"#,
+    );
     let mut cache = XmlCache::default();
     let mut decl = Declared::default();
     decl.collect(&mut cache, &[d.join("a.xml"), d.join("b.xml")]);
