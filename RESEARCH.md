@@ -194,7 +194,7 @@ On an admin with few extensions (Magento 2.4.8, 245 scripts on product edit) no 
 | Store identical bundles once | Disk per release 592 MB → 17.5 MB | **Yes** |
 | Look up each module once, run work in parallel | Same output, about 6 × faster (286 s → 44 s on a large shop) | **Yes** |
 | Build only the themes and languages that are used | About 21 s on that shop, a few seconds on a small one | **Yes** |
-| Ship the helper program in a shared server image | A bad build would reach every shop at once | No: it ships inside the module |
+| Ship the helper program in the server image instead of the module | A bad build would reach every installation at once | No: it ships inside the module |
 
 ## Other tools considered
 
