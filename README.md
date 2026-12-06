@@ -177,11 +177,11 @@ No deploy needed. The bundle files stay on disk and do no harm.
 
 ## Known limits
 
-- The ARM version of the helper program runs on a production server, but its speed was not measured there.
+- The ARM version of the helper program has run in production, but its speed was not measured.
 - The helper program needs glibc 2.34 or newer (Debian 12, Ubuntu 22.04 and later). It does not run on Alpine (musl) images. Where it cannot run, nothing is built and pages load the normal way.
-- Runs on production shops, but not yet on a shop with a Hyvä storefront: such themes are detected and get no storefront bundles (their admin still does), and that detection was tested on a stand-in theme only.
+- Runs in production, but not yet on a shop with a Hyvä storefront: such themes are detected and get no storefront bundles (their admin still does), and that detection was tested on a stand-in theme only.
 - Only Chromium-based browsers were measured; Firefox and Safari were not.
-- Stepping back is proven on real shops with a script-deferring extension, not yet with a one-page-checkout extension.
+- Stepping back is proven in production with a script-deferring extension, not yet with a one-page-checkout extension.
 - If the admin's shared bundle arrives more than 30 seconds late, the product edit page can show script errors.
 
 ## For developers

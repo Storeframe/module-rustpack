@@ -118,7 +118,7 @@ One stylesheet per page type was also measured, after the bundles: on HTTP/2 the
 
 ## In production
 
-Rustpack has run on production shops since December 2026. Measured from server logs on the first one, the days before against the days after, real visitors only:
+Measured on a production shop from its server logs, the days before against the days after, real visitors only:
 
 | What | Before | After |
 |---|---|---|
@@ -127,11 +127,11 @@ Rustpack has run on production shops since December 2026. Measured from server l
 | Admin: script files per page view | 21 | 6 |
 | Admin: first visit with an empty browser cache | 132 files | 26 files (same total size, about 465 KB) |
 | Admin: order grid, server time | 0.49 s | 0.33 s |
-| Fallbacks and step-backs across all shops | – | 0 once each shop was set up (see below) |
+| Fallbacks and step-backs | – | 0 once the shop was set up (see below) |
 
 What the logs cannot show is when a page became visible or usable for a real visitor: no real-user timing was collected. On that same shop the server time of uncached storefront pages rose by about 60 ms (0.90–0.93 s → 0.98 s) with the release that brought Rustpack. That release changed other modules too, Rustpack's own check per page measures 0.25–0.5 ms, and the cause is not found.
 
-Three things came up only on real shops:
+Three things came up only in production:
 
 | What happened | Cause | Answer |
 |---|---|---|
@@ -219,10 +219,10 @@ No head-to-head speed test against MagePack or Baler was run; the comparison is 
 
 ## Open questions
 
-- An ARM server runs it in production, but speed was not measured there. Firefox and Safari: not measured yet.
+- The ARM program has run in production, but its speed was not measured. Firefox and Safari: not measured yet.
 - A shop with a Hyvä storefront: detection tested on a stand-in theme only.
 - Checkout payment and shipping steps: not measured.
-- Stepping back is proven on real shops with a script-deferring extension; not yet with a one-page-checkout extension.
+- Stepping back is proven in production with a script-deferring extension; not yet with a one-page-checkout extension.
 - A late shared admin bundle (over 30 s) can still leave script errors on product edit.
 - Real-user timing (when the page is visible and usable for real visitors) before and after: not collected.
 - The 60 ms rise in uncached server time on one production shop: cause not found.
