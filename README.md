@@ -50,7 +50,7 @@ On a light admin with few extensions there is nothing to gain: the stock loading
 ## Where the ceiling is
 
 - **Knockout still builds every component.** After the scripts are in, a heavy product form still spends about a second building its parts. Making that faster means changing how Knockout and the UI components work, which breaks extensions.
-- **On a phone, pictures and other sites' scripts dominate.** A typical storefront page carries about 2 MB of pictures and 1 MB of third-party scripts against 0.4 MB of its own JavaScript. Rustpack does not touch third-party scripts or pictures.
+- **On a phone, pictures and other sites' scripts dominate.** A typical storefront page carries about 2 MB of pictures and 1 MB of third-party scripts against 0.4 MB of its own JavaScript. Rustpack leaves pictures alone, and third-party scripts too unless `rustpack/storefront/outside_later` is switched on.
 - **First paint does not move.** It waits for stylesheets and the HTML, not for scripts.
 
 ## Safety
@@ -137,9 +137,25 @@ Stores > Configuration > Advanced > System, groups "Rustpack" and "Rustpack stor
 | `rustpack/storefront/build` | The deploy also builds storefront bundles. | Yes |
 | `rustpack/storefront/enabled` | Storefront pages use the bundles. Per store view. | Yes |
 | `rustpack/storefront/exclude_handles` | Page types that always load the normal way. | No |
+| `rustpack/storefront/outside_later` | Scripts from other sites start after the page. Per store view. See below. | No |
 | `rustpack/build/unused` | Also build themes and languages no store uses (for builds against another database). | No |
 
 Turning a setting off works on the next page load. Turning a build-related one back on needs a deploy.
+
+### Scripts from other sites start after the page
+
+Off by default. On, a small inline script at the top of every storefront page holds back scripts from another host until the visitor's first input (touch, click, key, scroll, mouse move) or 5 seconds after the page has loaded. They then start one at a time.
+
+It decides by address and by how a script is loaded, never by name:
+
+- Held: a script on another host that loads without order, either created by script (the usual tag, chat and widget snippets) or written in the page with `async`.
+- Left alone: the shop's own host, anything RequireJS loads, a script with `async` switched off, module scripts, and a script written in the page without `async`.
+
+What to know before switching it on:
+
+- A visitor who leaves within 5 seconds without any input is not seen by such scripts, so analytics count fewer short visits.
+- A consent banner or chat button that comes from another host appears at the first input or after 5 seconds.
+- It works with or without the bundles and on any theme. Clean the page cache after switching.
 
 ### Switch off
 

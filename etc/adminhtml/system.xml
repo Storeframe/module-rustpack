@@ -125,6 +125,18 @@
                         Layout handles, one per line or comma separated; a page with one of them loads the normal way.
                     </comment>
                 </field>
+                <field id="outside_later" translate="label comment" type="select" sortOrder="40"
+                       showInDefault="1" showInWebsite="1" showInStore="1" canRestore="1">
+                    <label>Scripts from other sites start after the page</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <config_path>rustpack/storefront/outside_later</config_path>
+                    <comment>
+                        Scripts from another host that load without order (chat, tags, widgets) start at the
+                        visitor's first input or 5 seconds after the page has loaded. A visitor who leaves sooner
+                        without input is not seen by such scripts. Works with or without the bundles. Pages in the
+                        page cache change only after the cache is cleaned.
+                    </comment>
+                </field>
             </group>
         </section>
     </system>
