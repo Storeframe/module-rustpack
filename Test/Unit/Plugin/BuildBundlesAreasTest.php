@@ -35,6 +35,7 @@ use Storeframe\Rustpack\Model\ErrorCounter;
 use Storeframe\Rustpack\Model\InUse;
 use Storeframe\Rustpack\Model\SelfCheck;
 use Storeframe\Rustpack\Model\StepBack;
+use Storeframe\Rustpack\Model\StorefrontPage;
 use Storeframe\Rustpack\Plugin\BuildBundles;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\BufferedOutput;
@@ -227,14 +228,16 @@ class BuildBundlesAreasTest extends TestCase
      *
      * @param array<string, mixed> $config config path (or `path|store id`) => value; 'throw' makes every read fail;
      *     'mode' the application mode (default production); 'version-file' reads the deploy version from
-     *     pub/static/deployed_version.txt (else it is 7)
+     *     pub/static/deployed_version.txt (else it is 7); 'releases' puts the release in `releases/2` of a
+     *     folder of its own (returned as 'base')
      * @return array<string, mixed> root, binary, saved (context => saved hashes), log, builder, plugin, selfCheck,
      *     cache, inUse, publisher, stepBack
      */
     private function release(array $config = []): array
     {
-        $root = sys_get_temp_dir() . '/rustpack-areas-test-' . bin2hex(random_bytes(4));
-        $this->roots[] = $root;
+        $base = sys_get_temp_dir() . '/rustpack-areas-test-' . bin2hex(random_bytes(4));
+        $root = empty($config['releases']) ? $base : $base . '/releases/2';
+        $this->roots[] = $base;
         $contexts = [
             'adminhtml/Acme/backend/en_US',
             'frontend/Acme/store/en_US',
@@ -271,6 +274,7 @@ class BuildBundlesAreasTest extends TestCase
             )
         );
         $cacheData = [];
+        $cacheTags = [];
         $cache = $this->createStub(CacheInterface::class);
         $cache->method('load')->willReturnCallback(
             static function ($id) use (&$cacheData) {
@@ -278,8 +282,20 @@ class BuildBundlesAreasTest extends TestCase
             }
         );
         $cache->method('save')->willReturnCallback(
-            static function ($data, $id) use (&$cacheData): bool {
+            static function ($data, $id, $tags = []) use (&$cacheData, &$cacheTags): bool {
                 $cacheData[$id] = $data;
+                $cacheTags[$id] = $tags;
+                return true;
+            }
+        );
+        // as Magento's cache: removes the entries that carry every given tag
+        $cache->method('clean')->willReturnCallback(
+            static function ($tags = []) use (&$cacheData, &$cacheTags): bool {
+                foreach (array_keys($cacheData) as $id) {
+                    if (!array_diff($tags, $cacheTags[$id] ?? [])) {
+                        unset($cacheData[$id], $cacheTags[$id]);
+                    }
+                }
                 return true;
             }
         );
@@ -411,6 +427,10 @@ class BuildBundlesAreasTest extends TestCase
         );
         return [
             'root' => $root,
+            'base' => $base,
+            'scope' => $scope,
+            'state' => $state,
+            'version' => $version,
             'binary' => $binary,
             'saved' => &$saved,
             'log' => &$log,
@@ -1259,6 +1279,23 @@ class BuildBundlesAreasTest extends TestCase
         );
     }
 
+    /**
+     * The exit code of `rustpack:build` over a release.
+     *
+     * @param array<string, mixed> $r a release
+     * @param bool $strict with `--strict`
+     * @return int
+     */
+    private function buildCommandExit(array $r, bool $strict): int
+    {
+        $input = $this->createStub(InputInterface::class);
+        $input->method('getOption')->willReturnCallback(
+            static fn(string $name) => $name === 'strict' ? $strict : '2'
+        );
+        return (new \ReflectionMethod(Build::class, 'execute'))
+            ->invoke(new Build($r['builder']), $input, $this->createStub(OutputInterface::class));
+    }
+
     public function testOwnCommandAlwaysSucceeds(): void
     {
         // rustpack:build never fails a deploy: a failing theme still gives success
@@ -1266,16 +1303,121 @@ class BuildBundlesAreasTest extends TestCase
         foreach (['builds' => [], 'a theme fails' => ['Acme/store']] as $name => $failing) {
             $r = $this->release(self::ON);
             $r['binary']->failing = $failing;
-            $input = $this->createStub(InputInterface::class);
-            $input->method('getOption')->willReturn('2');
-            $execute = new \ReflectionMethod(Build::class, 'execute');
-            $output = $this->createStub(OutputInterface::class);
-            $codes[$name] = $execute->invoke(new Build($r['builder']), $input, $output);
+            $codes[$name] = $this->buildCommandExit($r, false);
         }
         self::assertSame(
             ['builds' => 0, 'a theme fails' => 0],
             $codes,
             'new: rustpack:build exits 0, also when a build fails'
+        );
+    }
+
+    public function testOwnCommandStrict(): void
+    {
+        // --strict: the exit code tells a deploy that the build reported an error
+        $codes = [];
+        foreach (['builds' => [], 'a theme fails' => ['Acme/store']] as $name => $failing) {
+            $r = $this->release(self::ON);
+            $r['binary']->failing = $failing;
+            $codes[$name] = $this->buildCommandExit($r, true);
+        }
+        $r = $this->deployedOn();
+        $codes['nothing to do'] = $this->buildCommandExit($r, true);
+        self::assertSame(
+            ['builds' => 0, 'a theme fails' => 1, 'nothing to do' => 0],
+            $codes,
+            'rustpack:build --strict exits 1 only when a build failed'
+        );
+        self::assertTrue(
+            (new Build($r['builder']))->getDefinition()->hasOption('strict'),
+            'the command declares --strict'
+        );
+    }
+
+    public function testABuildRemovesTheCachedCheckResults(): void
+    {
+        // a theme fails at the deploy, requests cache that failure; a later rustpack:build builds it
+        $r = $this->release(self::ON);
+        $r['binary']->failing = ['Acme/store'];
+        $this->deploy($r);
+        $context = 'frontend/Acme/store/en_US';
+        $request = fn(): array => [
+            'check' => !empty(
+                (new SelfCheck($r['scope'], $r['state'], self::filesystem($r['root']), $r['version'], $r['cache']))
+                    ->context($context)['ok']
+            ),
+            'page' => (new StorefrontPage(
+                new SelfCheck($r['scope'], $r['state'], self::filesystem($r['root']), $r['version'], $r['cache']),
+                $r['cache'],
+                $this->lock()
+            ))->get($context, ['default']) !== null,
+        ];
+        self::assertSame(['check' => false, 'page' => false], $request(), 'failed build: pages get nothing');
+        $stepBack = $r['stepBack'];
+        $stepBack->record($context, 'nl', 'core', 'marker-stripped');
+        $r['binary']->failing = [];
+        self::assertSame(0, $this->buildCommandExit($r, true), 'the second build succeeds');
+        self::assertSame(
+            ['check' => true, 'page' => true],
+            $request(),
+            'a request after the build sees the bundles, not the failure cached before it'
+        );
+        self::assertSame(
+            'marker-stripped',
+            $stepBack->reason($context, 'nl', 'core'),
+            'production: a step-back stays until the next deploy'
+        );
+        // a build that has nothing to do leaves the cache alone
+        $r['cache']->save('x', 'kept', [SelfCheck::CACHE_TAG]);
+        $this->buildCommandExit($r, false);
+        self::assertSame('x', $r['cache']->load('kept'), 'nothing built: nothing removed');
+    }
+
+    public function testCarryForwardFromTheReleaseBefore(): void
+    {
+        // no releases folder: the ordinary case, said only to a verbose output
+        $said = [];
+        $levels = ['normal' => OutputInterface::VERBOSITY_NORMAL, 'verbose' => OutputInterface::VERBOSITY_VERBOSE];
+        foreach ($levels as $name => $level) {
+            $r = $this->release(self::ON);
+            $output = new BufferedOutput($level);
+            $r['builder']->build([], true, $output);
+            $said[$name] = [
+                substr_count($output->fetch(), 'carry-forward'),
+                count(self::logged($r, static fn(string $l): bool => str_contains($l, 'carry-forward'))),
+            ];
+        }
+        self::assertSame(
+            ['normal' => [0, 0], 'verbose' => [1, 0]],
+            $said,
+            'no releases folder: one line for a verbose output, none otherwise, none in the info log'
+        );
+        // `releases/2` next to a `current` link at `releases/1`: the static content of that release is handed on
+        $r = $this->release(self::ON + ['releases' => true]);
+        mkdir($r['base'] . '/releases/1/pub/static', 0777, true);
+        self::assertSame(
+            ['rustpack: carry-forward: no previous release at ' . $r['base'] . '/current/pub/static, nothing carried'],
+            (function () use ($r): array {
+                $this->deploy($r);
+                return self::logged($r, static fn(string $l): bool => str_contains($l, 'carry-forward'));
+            })(),
+            'releases folder without a current link: said, nothing carried'
+        );
+        symlink($r['base'] . '/releases/1', $r['base'] . '/current');
+        $r['log'] = [];
+        $this->deploy($r);
+        self::assertSame(
+            ['rustpack: carry-forward from ' . realpath($r['base'] . '/releases/1/pub/static')],
+            self::logged($r, static fn(string $l): bool => str_contains($l, 'carry-forward')),
+            'releases folder next to a current link: the release before is carried forward'
+        );
+        self::assertSame(
+            [],
+            array_filter(
+                (array) $r['log'],
+                static fn(string $l): bool => preg_match('/deployer|capistrano/i', $l) === 1
+            ),
+            'no deploy tool is named'
         );
     }
 

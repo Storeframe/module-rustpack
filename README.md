@@ -58,8 +58,8 @@ On a light admin with few extensions there is nothing to gain: the stock loading
 - **Any problem means normal loading.** Before adding bundles to a page, the module checks the settings, that the bundles belong to this deploy and that no file was changed. In the browser a small safety script reloads a missing, broken or very late bundle as single files.
 - **Extensions keep their changes.** A script that an extension changes through a RequireJS "mixin" is never put in a bundle.
 - **Scripts loaded outside RequireJS stay apart.** A script added with a plain `<script>` tag that calls `define()` without a name (common in UMD library builds) would otherwise be mistaken by RequireJS for the next module that loads. The safety script gives it its own private name and runs it, so neither it nor the page's modules break.
-- **It steps back by itself** when another extension moves or rewrites its output, per page type, until the next deploy or cache flush. The code names no theme or extension; see "Extensions that move scripts" below for the fix.
-- **No Magento or extension file is changed.** Only plugins, observers, layout and settings.
+- **It steps back by itself** when another extension moves or rewrites its output, per page type, until the next deploy or cache flush. The code names no theme and no extension; see "Extensions that move scripts" below for the fix. It does name a few scripts of Magento's own admin, for the admin speed features (see "Admin speed features and Magento's scripts").
+- **No Magento or extension file is changed.** Only plugins, observers and settings. The admin speed features change the copy of a script inside a bundle, never the file itself.
 - **Follows Magento's mode.** In production mode the deploy builds the bundles. In developer and default mode nothing happens until you run `bin/magento rustpack:build`, and an edited script is never hidden behind an old bundle (see "Developer mode").
 
 ## Requirements
@@ -78,7 +78,7 @@ It needs Magento's JS bundling off, JS merging off and static file signing on, i
 bin/magento rustpack:status     # is it working, and if not, why
 ```
 
-`rustpack:status` exits with 1 when the admin result is NOT READY (for example with JS bundling on) and with 0 otherwise, also while switched off. `rustpack:build` always exits with 0, so it never fails a deploy.
+`rustpack:status` exits with 1 when the admin result is NOT READY (for example with JS bundling on) and with 0 otherwise, also while switched off. `rustpack:build` exits with 0 also when a build failed, so it never fails a deploy; `rustpack:build --strict` exits with 1 when a build failed.
 
 The deploy builds bundles only for the themes and languages that are used, which takes seconds.
 
@@ -90,6 +90,8 @@ The deploy builds bundles only for the themes and languages that are used, which
 | No static content deploy (developer mode, or another tool prepares `pub/static`) | Run `bin/magento rustpack:build` yourself. |
 
 If the shop uses compiled code (`generated/metadata` present, always in production mode), `setup:di:compile` must run before the build. A normal production deploy already does that.
+
+Where each release has its own folder below `releases/` and a `current` link points at the live one (the layout several deploy tools use), the build also copies the bundle files of the release before into the new one. A page that a cache or an open browser tab still holds from that release then finds the bundles it asks for. In any other layout nothing is carried and nothing else changes.
 
 Rustpack detects Magento's mode by itself and is made for production mode, where the full speed gain shows: the bundles are checked once per deploy and the browser caches them until the next one.
 
@@ -142,9 +144,15 @@ Stores > Configuration > Advanced > System, groups "Rustpack" and "Rustpack stor
 
 Turning a setting off works on the next page load. Turning a build-related one back on needs a deploy.
 
+### Admin speed features and Magento's scripts
+
+`template_guard`, `grid_data_once`, `grid_rows_early` and `pagebuilder_on_open` each work on one script of Magento's own admin, and the code names those scripts: Magento's template helper (`mage/utils/template`), the grid data provider (`Magento_Ui/js/grid/provider`) and the Page Builder editor field (`Magento_PageBuilder/js/form/element/wysiwyg`). Where a feature changes a script, it does so at build, in the copy inside the bundle; the file itself stays as Magento ships it.
+
+A feature is applied only when the script's checksum is one of a known Magento version the feature was proven on. Any other content, such as a newer Magento version or a patched file, is bundled unchanged, and `rustpack:status` says that the feature was not applied. A script that an extension changes through a mixin is never in a bundle, so it is never changed either.
+
 ### Scripts from other sites start after the page
 
-Off by default. On, a small inline script at the top of every storefront page holds back scripts from another host until the visitor's first input (touch, click, key, scroll, mouse move) or 5 seconds after the page has loaded. They then start one at a time.
+Off by default. This setting is independent of the bundles; it lives in this module because it serves the same goal: a storefront that becomes usable sooner. On, a small inline script at the top of every storefront page holds back scripts from another host until the visitor's first input (touch, click, key, scroll, mouse move) or 5 seconds after the page has loaded. They then start one at a time.
 
 It decides by address and by how a script is loaded, never by name:
 
@@ -169,10 +177,11 @@ No deploy needed. The bundle files stay on disk and do no harm.
 
 ## Known limits
 
-- The ARM version of the helper program is included but has not run on a real ARM server yet.
+- The ARM version of the helper program runs on a production server, but its speed was not measured there.
 - The helper program needs glibc 2.34 or newer (Debian 12, Ubuntu 22.04 and later). It does not run on Alpine (musl) images. Where it cannot run, nothing is built and pages load the normal way.
-- Not yet tried on a production shop or on a shop with a Hyvä storefront (such themes are detected and get no storefront bundles; their admin still does).
-- Only Chromium-based browsers were measured.
+- Runs on production shops, but not yet on a shop with a Hyvä storefront: such themes are detected and get no storefront bundles (their admin still does), and that detection was tested on a stand-in theme only.
+- Only Chromium-based browsers were measured; Firefox and Safari were not.
+- Stepping back is proven on real shops with a script-deferring extension, not yet with a one-page-checkout extension.
 - If the admin's shared bundle arrives more than 30 seconds late, the product edit page can show script errors.
 
 ## For developers
@@ -206,7 +215,7 @@ normal run skips it. To run it, from `dev/tests/unit`:
 RUSTPACK_PERFORMANCE=1 ../../../vendor/bin/phpunit -c phpunit.xml.dist --group performance ../../../app/code/Storeframe/Rustpack/Test/Unit
 ```
 
-Rules for changes: no theme, extension or page names in the code; never change Magento or extension files; every feature has its own setting; any failure must leave the page loading the normal way.
+Rules for changes: no theme, extension or page names in the code (the only names are the Magento admin scripts of the admin speed features, each tied to a checksum); never change Magento or extension files; every feature has its own setting; any failure must leave the page loading the normal way.
 
 ## Contributing
 

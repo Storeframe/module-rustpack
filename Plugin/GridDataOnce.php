@@ -107,7 +107,7 @@ class GridDataOnce
                 return false;
             }
             $context = $this->assetRepository->getStaticViewFileContext()->getPath();
-            if (!preg_match('#^adminhtml/[A-Za-z0-9_]+/[A-Za-z0-9_.-]+/[A-Za-z]{2,3}_[A-Za-z0-9]{2,4}\z#', $context)) {
+            if (!str_starts_with($context, 'adminhtml/') || !preg_match(SelfCheck::CONTEXT_PATTERN, $context)) {
                 return false;
             }
             return $this->selfCheck->transformActive($this->selfCheck->context($context), self::NAME);

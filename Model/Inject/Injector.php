@@ -126,11 +126,7 @@ class Injector
         }
         // Same call the template uses for baseUrl: .../static/version<v>/<area>/<Vendor>/<theme>/<locale>/
         $baseUrl = (string) $block->getViewFileUrl('/');
-        if (!preg_match(
-            '#/(adminhtml|frontend)/([A-Za-z0-9_]+)/([A-Za-z0-9_.-]+)/([A-Za-z]{2,3}_[A-Za-z0-9]{2,4})/?$#',
-            $baseUrl,
-            $mm
-        )) {
+        if (!preg_match('#/' . SelfCheck::CONTEXT_PARTS . '/?\z#', $baseUrl, $mm)) {
             return null;
         }
         $storefront = $mm[1] === self::STOREFRONT_AREA;

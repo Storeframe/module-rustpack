@@ -18,8 +18,8 @@ use Symfony\Component\Console\Output\ConsoleOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
- * The rustpack build: builds the bundles of the deployed admin themes and adds their hashes to
- * Magento_Csp's subresource-integrity store. Never fails the deploy. Started after Magento's static
+ * The rustpack build: builds the bundles of the deployed admin and storefront themes and adds their
+ * hashes to Magento_Csp's subresource-integrity store. Never fails the deploy. Started after Magento's static
  * content deploy by Plugin/BuildBundles.php, and by `rustpack:build` (Console/Command/Build.php)
  * when another tool than Magento deployed the static content, so that the plugin never ran.
  * Only themes and languages in use are built (Model/InUse); the others get a marker that makes
@@ -37,6 +37,8 @@ use Symfony\Component\Console\Output\OutputInterface;
  * `--dev-symlinks`. A theme and language counts as built only while its bundles are ready (none of
  * their source files changed since), so `rustpack:build` builds again what an edit made out of date,
  * and clears the storefront step-backs of what it builds. Nothing is stamped in that mode.
+ * A build that wrote or removed bundles ends by removing the cached check results
+ * (SelfCheck::invalidate), in every mode: they were made from the files as they were before.
  */
 class BundleBuilder
 {
@@ -103,21 +105,44 @@ class BundleBuilder
     private bool $developer = false;
 
     /**
+     * True once this build reported an error.
+     *
+     * @var bool
+     */
+    private bool $failed = false;
+
+    /**
+     * True once this build wrote or removed the bundles or the marker of a theme and language.
+     *
+     * @var bool
+     */
+    private bool $changed = false;
+
+    /**
+     * The console of the process, for a build without an output of its own.
+     *
+     * @var OutputInterface|null
+     */
+    private ?OutputInterface $console = null;
+
+    /**
      * The build itself. `$options` are those of the static content deploy command (an empty list:
      * everything deployed). With `$onlyMissing` a theme and language that already has the bundles
      * or the marker of this deploy is left alone, so a second start costs nothing. With `$output`
      * (a command's output) what the build says goes there besides the log, instead of to the console
-     * of the process. Never throws.
+     * of the process. Never throws. False when the build reported an error.
      *
      * @param array<string,mixed> $options
      * @param bool $onlyMissing
      * @param OutputInterface|null $output
-     * @return void
+     * @return bool
      */
-    public function build(array $options, bool $onlyMissing = false, ?OutputInterface $output = null): void
+    public function build(array $options, bool $onlyMissing = false, ?OutputInterface $output = null): bool
     {
         $this->onlyMissing = $onlyMissing;
         $this->output = $output;
+        $this->failed = false;
+        $this->changed = false;
         try {
             // outside production mode a check made before this build may be out of date now
             $this->selfCheck->forget();
@@ -125,10 +150,32 @@ class BundleBuilder
         } catch (\Throwable $e) {
             $this->say('rustpack: failed, no bundles: ' . $e->getMessage(), true);
         } finally {
+            $this->forgetChecks();
             $this->onlyMissing = false;
             $this->switches = null;
             $this->output = null;
             $this->developer = false;
+        }
+        return !$this->failed;
+    }
+
+    /**
+     * Removes the cached check results when this build changed the files they were made from.
+     *
+     * Without it a failure cached before the build would keep pages on normal loading for the
+     * lifetime of the cache entry, while `rustpack:status` (which checks the files) says ready.
+     *
+     * @return void
+     */
+    private function forgetChecks(): void
+    {
+        if (!$this->changed) {
+            return;
+        }
+        try {
+            $this->selfCheck->invalidate();
+        } catch (\Throwable $e) {
+            $this->say('rustpack: cached check results not removed: ' . $e->getMessage(), true);
         }
     }
 
@@ -497,6 +544,7 @@ class BundleBuilder
      */
     private function markNotInUse(string $context): bool
     {
+        $this->changed = true;
         try {
             $write = $this->filesystem->getDirectoryWrite(DirectoryList::STATIC_VIEW);
             $path = $context . '/rustpack';
@@ -535,6 +583,7 @@ class BundleBuilder
         int $threads,
         ?string $previous
     ): void {
+        $this->changed = true;
         $r = $this->developer
             ? $this->binary->build($root, $area, $theme, $locales, $threads, $previous, $this->switches, true)
             : $this->binary->build($root, $area, $theme, $locales, $threads, $previous, $this->switches);
@@ -651,9 +700,14 @@ class BundleBuilder
     }
 
     /**
-     * The pub/static of the release `current` points at, for carry-forward. The static deploy runs
-     * before deploy:symlink, so `current` is still the previous release. Null when there is none or
-     * when `current` already is this release (the binary would refuse it).
+     * The pub/static of the release before this one, for carry-forward.
+     *
+     * The bundle files of that release are kept next to the new ones, so a page stored there still
+     * finds its bundles. Found only in the layout several deploy tools use: each release in its own folder below
+     * `releases/`, next to a link `current` that points at the live one. While the static content is
+     * built the link still points at the release before. Null in any other layout (said only to a
+     * verbose output: it is the ordinary case), when there is no release before, or when `current`
+     * already is this release (the binary would refuse it).
      *
      * @param string $root
      * @return string|null
@@ -661,7 +715,7 @@ class BundleBuilder
     private function previousStatic(string $root): ?string
     {
         if (basename(dirname($root)) !== 'releases') {
-            $this->say('rustpack: carry-forward: not a Deployer release folder, nothing carried');
+            $this->mention('rustpack: carry-forward: no releases folder next to a "current" link, nothing carried');
             return null;
         }
         $current = dirname($root, 2) . '/current/pub/static';
@@ -799,11 +853,44 @@ class BundleBuilder
      */
     private function say(string $message, bool $error = false): void
     {
-        $error ? $this->logger->error($message) : $this->logger->info($message);
-        if ($this->output !== null) {
-            $this->output->writeln($message);
-        } elseif (PHP_SAPI === 'cli') {
-            (new ConsoleOutput())->writeln($message);
+        if ($error) {
+            $this->failed = true;
+            $this->logger->error($message);
+        } else {
+            $this->logger->info($message);
         }
+        $this->console()?->writeln($message);
+    }
+
+    /**
+     * A remark about an ordinary case: logged as debug, and written only to a verbose output.
+     *
+     * The console of the process is taken as not verbose.
+     *
+     * @param string $message
+     * @return void
+     */
+    private function mention(string $message): void
+    {
+        $this->logger->debug($message);
+        $this->output?->writeln($message, OutputInterface::VERBOSITY_VERBOSE);
+    }
+
+    /**
+     * Where the build writes: its own output, else the console of the process on the CLI, else null.
+     *
+     * The console is made once per process.
+     *
+     * @return OutputInterface|null
+     */
+    private function console(): ?OutputInterface
+    {
+        if ($this->output !== null) {
+            return $this->output;
+        }
+        if (PHP_SAPI !== 'cli') {
+            return null;
+        }
+        return $this->console ??= new ConsoleOutput();
     }
 }

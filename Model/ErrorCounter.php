@@ -51,7 +51,7 @@ class ErrorCounter
     public function record(string $context, string $bundleId, string $trigger, $ids): bool
     {
         if (!in_array($trigger, self::TRIGGERS, true)
-            || !preg_match('#^adminhtml/[A-Za-z0-9_]+/[A-Za-z0-9_.-]+/[A-Za-z]{2,3}_[A-Za-z0-9]{2,4}$#', $context)
+            || !str_starts_with($context, 'adminhtml/') || !preg_match(SelfCheck::CONTEXT_PATTERN, $context)
             || str_contains($context, '..')
             || !is_array($ids) || count($ids) > self::MAX_IDS
         ) {

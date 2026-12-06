@@ -32,9 +32,10 @@ class GuardPrerender implements ObserverInterface
     /**
      * The status of a refusal. Not a 2xx: the browser keeps a successful answer and uses it for the
      * real click (a 204 left the click dead); a failed one is dropped and the click loads normally.
-     * 409 because nothing in front counts it or replaces it: the ban rules count 400, 401, 403, 404
-     * and 405, the counters 403, 429 and 503, and the web server puts its own page over 403 and 404
-     * only. Browsers do not retry it by themselves (as they may 408, 421, 425).
+     * 409 because what stands in front of a shop rarely acts on it: ban and rate-limit rules usually
+     * count 401, 403, 404 and 429, monitoring counts 5xx, and a web server or proxy replaces the body
+     * of the common error codes with its own page. Browsers do not retry it by themselves (as they
+     * may 408, 421, 425).
      */
     public const REFUSED = 409;
 

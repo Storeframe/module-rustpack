@@ -12,6 +12,7 @@ use Magento\Framework\Lock\LockManagerInterface;
  * (SelfCheck::stamp), and the cache holds, per deploy version and context,
  *  - the index: whether the context is usable, and the names of its handle bundles;
  *  - one entry per page type (the page's handles that have a bundle): core and those bundles only.
+ * Every entry carries SelfCheck::CACHE_TAG, so a build that changes the files removes them.
  * A missing entry is built by one request at a time (lock); the others get nothing meanwhile and
  * their page loads the normal way.
  * Outside production mode nothing is cached: every request asks the self-check, which compares the
@@ -154,7 +155,7 @@ class StorefrontPage
         $this->cache->save(
             (string) json_encode($data),
             self::CACHE_PREFIX . hash('sha256', $id),
-            [],
+            [SelfCheck::CACHE_TAG],
             self::CACHE_LIFETIME
         );
     }

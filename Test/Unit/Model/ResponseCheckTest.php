@@ -412,6 +412,42 @@ class ResponseCheckTest extends TestCase
         );
     }
 
+    public function testTheWordBundlesInsideAStringIsNotABundlesMap(): void
+    {
+        $head = fn(string $script): ?string => $this->problem($this->pageOf(['head+' => $script]));
+        self::assertNull(
+            $head('<script>dataLayer.push({"search_term":"cheap bundles: 3 for 2"});</script>'),
+            'text in a double-quoted string'
+        );
+        self::assertNull(
+            $head("<script>var title = 'Our bundles = more value', n = 1;</script>"),
+            'text in a single-quoted string'
+        );
+        self::assertNull(
+            $head('<script>var t = "say \\"hi\\", bundles: two"; var u = \'it\\\'s bundles: one\';</script>'),
+            'escaped quotes do not end the string'
+        );
+        self::assertNull(
+            $head('<script>track({"category":"bundles"}); var list = ["bundles", "kits"];</script>'),
+            'the word as a value is not a key'
+        );
+        self::assertSame(
+            'foreign-bundles',
+            $head('<script>var note = "cheap bundles: 3 for 2"; require.config({"bundles":{"o/b":["a"]}});</script>'),
+            'a real map after such a string is still found'
+        );
+        self::assertSame(
+            'foreign-bundles',
+            $head("<script>var a = 'x\\\\'; require.config({'bundles': {'o/b': ['a']}});</script>"),
+            'a string that ends in a backslash pair is closed; the single-quoted key behind it counts'
+        );
+        self::assertSame(
+            'foreign-bundles',
+            $head("<script>// it's here\nrequire.config({bundles: {\"o/b\": [\"a\"]}});\nvar s = 'x';</script>"),
+            'a lone quote does not open a string that runs past its line'
+        );
+    }
+
     public function testScriptsMovedToTheEndOfTheBody(): void
     {
         // same relative order: still intact, and the region follows them

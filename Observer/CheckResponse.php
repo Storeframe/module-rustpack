@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Storeframe\Rustpack\Observer;
 
+use Magento\Framework\App\Response\Http as HttpResponse;
 use Magento\Framework\Event\Observer;
 use Magento\Framework\Event\ObserverInterface;
 use Psr\Log\LoggerInterface;
@@ -49,20 +50,12 @@ class CheckResponse implements ObserverInterface
         }
         try {
             $response = $observer->getEvent()->getData('response');
-            if (!is_object($response)
-                || !method_exists($response, 'getBody')
-                || !method_exists($response, 'getHttpResponseCode')
-            ) {
+            if (!$response instanceof HttpResponse || (int) $response->getHttpResponseCode() !== 200) {
                 return;
             }
-            if ((int) $response->getHttpResponseCode() !== 200) {
-                return;
-            }
-            $type = method_exists($response, 'getHeader') ? $response->getHeader('Content-Type') : null;
-            if (is_object($type)
-                && method_exists($type, 'getFieldValue')
-                && stripos((string) $type->getFieldValue(), 'text/html') === false
-            ) {
+            $type = $response->getHeader('Content-Type');
+            // a header that is not set comes back as false
+            if (is_object($type) && stripos((string) $type->getFieldValue(), 'text/html') === false) {
                 return;
             }
             $body = (string) $response->getBody();

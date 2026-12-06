@@ -14,8 +14,9 @@ use Magento\Store\Model\ScopeInterface;
 /**
  * Whether the bundles of one area/theme/locale may be used: settings, manifest, deploy version,
  * every listed file's sha256 and the served RequireJS file. The manifest part is cached per deploy
- * version and context. Also every switch of the module, admin and storefront. Every switch is on
- * by default (etc/config.xml) and stays as an off-switch.
+ * version and context, until a build changes the files (`invalidate()`). Also every switch of the
+ * module, admin and storefront. Every switch is on by default (etc/config.xml) and stays as an
+ * off-switch.
  * Outside production mode (developer or default mode) nothing is cached or stamped: a context is
  * checked once per request (kept in this object) against the files its build examined
  * (`rustpack/dev-sources.json`, written by `rustpack:build` in that mode), by size and modification
@@ -85,6 +86,19 @@ class SelfCheck
     /** Module ids allowed into the page: a name, or one plugin resource (`text!<name>`, template pack). */
     public const ID_PATTERN = '#^(?:[A-Za-z0-9_][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_.-]+)*!)?'
         . '[A-Za-z0-9_][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_.-]+)*\z#';
+
+    /** A context, `<area>/<Vendor>/<theme>/<locale>`, as a pattern part: area, vendor, theme, locale. */
+    public const CONTEXT_PARTS = '(adminhtml|frontend)/([A-Za-z0-9_]+)/([A-Za-z0-9_.-]+)'
+        . '/([A-Za-z]{2,3}_[A-Za-z0-9]{2,4})';
+
+    /** A whole context and nothing else; the first group is its area. */
+    public const CONTEXT_PATTERN = '#^' . self::CONTEXT_PARTS . '\z#';
+
+    /**
+     * The cache tag of every entry that holds the result of a check (here and in Model/StorefrontPage):
+     * a build removes them all, because it changes the files they were made from.
+     */
+    public const CACHE_TAG = 'STOREFRAME_RUSTPACK_CHECK';
 
     private const CACHE_PREFIX = 'storeframe_rustpack_';
     private const CACHE_LIFETIME = 86400;
@@ -488,8 +502,24 @@ class SelfCheck
         }
         $data = $this->compute($context, $version);
         $this->memo[$key] = $data;
-        $this->cache->save((string) json_encode($data), $key, [], self::CACHE_LIFETIME);
+        $this->cache->save((string) json_encode($data), $key, [self::CACHE_TAG], self::CACHE_LIFETIME);
         return $data;
+    }
+
+    /**
+     * Removes every cached check result of every context.
+     *
+     * Also those Model/StorefrontPage keeps. A build calls it after it wrote or removed bundles: a
+     * result cached before, a failure above all, would otherwise stay for its lifetime while the
+     * files say something else.
+     *
+     * @return void
+     */
+    public function invalidate(): void
+    {
+        $this->memo = [];
+        $this->devMemo = [];
+        $this->cache->clean([self::CACHE_TAG]);
     }
 
     /**

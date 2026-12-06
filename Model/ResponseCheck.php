@@ -38,8 +38,11 @@ class ResponseCheck
     /** An inline script that replaces the RequireJS loader. */
     private const LOADER_REPLACED = '~\b(?:require|requirejs|context)\s*\.\s*load\s*=(?!=)~';
 
-    /** An inline script that sets a `bundles` map. */
+    /** An inline script that sets a `bundles` map; read on the script without its string contents. */
     private const BUNDLES_SET = '~(?:\bbundles|["\']bundles["\'])\s*[:=](?!=)~';
+
+    /** A quoted string literal on one line; a backslash takes the next character with it. */
+    private const STRING_LITERAL = '~"(?:[^"\\\\\n]++|\\\\.)*+"|\'(?:[^\'\\\\\n]++|\\\\.)*+\'~s';
 
     /**
      * The script elements of a page, in order.
@@ -205,11 +208,31 @@ class ResponseCheck
             if (preg_match(self::LOADER_REPLACED, $s['text']) === 1) {
                 return 'foreign-loader';
             }
-            if (preg_match(self::BUNDLES_SET, $s['text']) === 1) {
+            if (str_contains($s['text'], 'bundles')
+                && preg_match(self::BUNDLES_SET, $this->withoutStringContents($s['text'])) === 1
+            ) {
                 return 'foreign-bundles';
             }
         }
         return null;
+    }
+
+    /**
+     * The script text with every quoted string emptied, except a string that is the word `bundles`
+     * itself (a quoted key). Text inside a string is data, not an assignment: a sentence such as
+     * "two bundles: one price" must not count as a bundles map. Template literals and comments are
+     * left as they are.
+     *
+     * @param string $text
+     * @return string
+     */
+    private function withoutStringContents(string $text): string
+    {
+        return preg_replace_callback(
+            self::STRING_LITERAL,
+            static fn(array $m): string => substr($m[0], 1, -1) === 'bundles' ? $m[0] : '""',
+            $text
+        ) ?? $text;
     }
 
     /**

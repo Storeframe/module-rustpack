@@ -23,7 +23,6 @@ class StepBack implements ResetAfterRequestInterface
     private const MAX_RECORDS = 500;
     private const LOCK_NAME = 'storeframe_rustpack_stepback';
     private const LOCK_TIMEOUT = 1;
-    private const CONTEXT = '#^frontend/[A-Za-z0-9_]+/[A-Za-z0-9_.-]+/[A-Za-z]{2,3}_[A-Za-z0-9]{2,4}\z#';
     private const NAME = '#^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}\z#';
 
     /** @var array<string, array<string, array{reason: string, count: int, first: int, last: int}>> by cache key */
@@ -65,7 +64,8 @@ class StepBack implements ResetAfterRequestInterface
      */
     public function record(string $context, string $store, string $key, string $reason): bool
     {
-        if (!in_array($reason, ResponseCheck::REASONS, true) || !preg_match(self::CONTEXT, $context)
+        if (!in_array($reason, ResponseCheck::REASONS, true)
+            || !str_starts_with($context, 'frontend/') || !preg_match(SelfCheck::CONTEXT_PATTERN, $context)
             || str_contains($context, '..')
             || !preg_match(self::NAME, $store) || !preg_match(self::NAME, $key)
         ) {
