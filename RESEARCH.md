@@ -109,7 +109,7 @@ What would change the answer: one combined package of the safe pieces, measured 
 | Step back when another extension rewrites the page | Checked before sending (0.3 ms per page) and in the browser | **Yes** |
 | Prepare the next storefront page on hover | Usable 30 ms after the click if finished, but needs about 3 s in the background; after a normal hover the page came 1.0–1.5 s later | No |
 | Start bundle downloads after the stylesheets | No gain on the phone | No |
-| Delay or block third-party scripts (tags, chat, tracking) | Not attempted: other sites' scripts are left alone | No, out of scope |
+| Hold scripts from other hosts until the visitor's first input, or 5 s after load | Phone score +8 to +12 points, blocked main-thread time about 7.5 s → about 1 s; see "After the bundles" below | **Yes**, as a setting that is off by default |
 | Modern image formats, HTTP/2, server cache tuning | Real gains, but server or content work, not a module | No, out of scope |
 
 On a slow phone the checkout is usable about 5.5 s sooner, but its first paint comes about 0.8 s later and the layout moves a bit more while loading. The remaining phone time is mostly pictures (about 2 MB) and third-party scripts (about 1 MB), against 0.4 MB of the shop's own JavaScript.
@@ -138,6 +138,44 @@ Three things came up only in production:
 | Home and content pages served without bundles (step-back) | An extension that defers scripts moved Rustpack's inline tag below RequireJS, and on some pages copied it | One line in that extension's ignore list; see "Extensions that move scripts" in the README. The step-back did its job: pages stayed correct |
 | Admin bundles failed on a shop | A script that RequireJS did not load called `define()` without a name | Fixed in 0.10.2: the fallback gives such a definition its own module |
 | Rustpack did nothing after a deploy | The shop's cached event configuration was older than the deploy, so the new observers never ran | A cache matter outside the module: clean the compiled configuration cache as part of the deploy |
+
+## After the bundles: what still holds a phone page back
+
+Measured on a real shop with a custom theme, the bundles already on, with Lighthouse's simulated slow phone (4× slower processor), three runs per state. Lab numbers from two different harnesses did not agree with each other (first paint 2.5 s in one, 9.8 s in the other), so every comparison below is within one harness.
+
+**Where the main thread goes.** On the home page the browser spent about 10.8 s running scripts. By owner: a chat widget about 3.9 s, tag and analytics scripts about 3.5 s, the shop's own scripts about 7.5 s (the loader about 4 s, jQuery about 1.6 s, inline page scripts about 2 s; the parts overlap in Lighthouse's accounting). The longest single tasks all belonged to scripts from other hosts.
+
+| Idea | Result | Kept? |
+|---|---|---|
+| Block every script from another host in the test browser (a ceiling, not a feature) | Blocked time 5.3–6.9 s → 1.6–2.0 s; score home 26 → 29–30, product 26 → 32–42 | Shows the size of the prize |
+| Merge the stylesheets (Magento's own setting) | 21 → 7 stylesheet requests, score unchanged (home 28/29/29 before, 23/29/27 after) | No |
+| Hold other hosts' scripts and release them at the `load` event | Home 28–29 → 28–32, product 34–37 → 39–41 | No: too little |
+| Hold them until the first input, or 5 s after `load` | Home 28–29 → 40–41, product 34–37 → 47–48; blocked time 7–10 s → 1.2–1.6 s | **Yes**: `rustpack/storefront/outside_later` |
+| The released setting on the shop, not injected by the test | Home 26–35 → 33–42, product 34–37 → 46–50; observed first paint unchanged | Confirms the lab |
+| Load the first large picture eagerly with high priority | No change in the simulated largest-paint time | No |
+| Put the shop's remaining single script files into the bundles | Not possible or already rejected, see below | No |
+
+**How the setting separates scripts.** By address and by how a script is loaded, never by name. Held: a classic script on another host that loads without order, created by script or written with `async`. Left alone: the shop's own host, anything RequireJS loads (`data-requiremodule`), a script with `async` switched off, module scripts, and a script written without `async` (code after it may depend on it). The script intercepts the `src` setter and `setAttribute`, and takes a parser-written `async` script out before it starts. Checked in Chromium, Firefox and WebKit: nothing runs twice, order among held scripts is kept, the first tap stays quick (41–76 ms to the next frame against 36 ms without the setting).
+
+**What the setting costs.** A visitor who leaves within 5 s without any input is never seen by analytics. A chat button or consent banner from another host appears at the first input or after 5 s. That is why it is off by default. The gain is real work moved out of the loading phase, but part of the score gain exists because the scripts start after the test stops watching; do not read the score as the visitor's gain.
+
+**Why the remaining single files stay single.** After the bundles a page still loads about 55 of the shop's own script files one by one. Compared with the list a real browser loaded (`rustpack coverage`): about 20 can never be bundled (mixin targets, files that are not one `define`, shims), about 25 are small UMD libraries kept out of the shared bundle on purpose (see "More libraries in the shared bundle" above: phone pages came 1.6–2.5 s later), and the rest are dependencies of those or Page Builder widgets chosen while the page runs.
+
+**What holds the score now.** With other hosts' scripts waiting, the score is lost on the simulated largest paint (12.4 s on a home page with a script-driven slider, 7.8 s on a product page; really observed in the same runs: 1.4 s and 0.8 s), on first paint (Lighthouse estimates 3.5–4 s for the five script files in the head, the stylesheets and a font stylesheet from another host) and, on that home page, on a layout shift from a slider picture without a size. None of these is the bundles' doing; making the head non-blocking is not tested.
+
+**Not tested for this setting.** Consent banners, payment buttons that come from another host on cart and checkout (the checkout itself was walked as a guest: all payment methods appeared), real Safari on a phone, and how sluggish the first tap feels on a slow real phone when everything is released at once.
+
+## Found by review
+
+An independent review of the code found defects that no test and no shop had shown. All are fixed; they are listed so the next reader knows where this code was weak.
+
+| Defect | Effect | Fix |
+|---|---|---|
+| A backslash before a non-ASCII character inside a JavaScript string split the character | The parser thread died; the build reported success and silently left out that thread's share of the files | The character is skipped whole; a dead thread fails the build |
+| The check for a foreign `bundles` map read string contents as code | Page text such as "two bundles: one price" in an inline script switched a page type back to normal loading until the next deploy | String contents are ignored |
+| Check results stayed cached after a later `rustpack:build` | `rustpack:status` said ready while pages got no bundles | The build cleans them |
+| The bundle folder was removed before the new one was renamed in | A failure in between left no bundles | The old folder is renamed aside and restored on failure |
+| `--locale` was joined into paths unchecked | A crafted value could point the folder swap elsewhere | One plain path segment only |
 
 ## Developer mode
 

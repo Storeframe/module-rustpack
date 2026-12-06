@@ -53,6 +53,8 @@ On a light admin with few extensions there is nothing to gain: the stock loading
 - **On a phone, pictures and other sites' scripts dominate.** A typical storefront page carries about 2 MB of pictures and 1 MB of third-party scripts against 0.4 MB of its own JavaScript. Rustpack leaves pictures alone, and third-party scripts too unless `rustpack/storefront/outside_later` is switched on.
 - **First paint does not move.** It waits for stylesheets and the HTML, not for scripts.
 
+What was tried for each of these, with the numbers, and what did not work: [RESEARCH.md](RESEARCH.md).
+
 ## Safety
 
 - **Any problem means normal loading.** Before adding bundles to a page, the module checks the settings, that the bundles belong to this deploy and that no file was changed. In the browser a small safety script reloads a missing, broken or very late bundle as single files.
@@ -164,6 +166,8 @@ What to know before switching it on:
 - A visitor who leaves within 5 seconds without any input is not seen by such scripts, so analytics count fewer short visits.
 - A consent banner or chat button that comes from another host appears at the first input or after 5 seconds.
 - It works with or without the bundles and on any theme. Clean the page cache after switching.
+
+Measured on a real shop with a simulated slow phone: Lighthouse score home 26–35 → 33–42, product 34–37 → 46–50, with first paint unchanged. Part of that gain exists because the scripts start after the test stops watching; see RESEARCH.md, "After the bundles".
 
 ### Switch off
 
