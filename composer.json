@@ -1,6 +1,6 @@
 {
     "name": "storeframe/module-rustpack",
-    "description": "Per-page RequireJS bundles for the Magento 2 / Mage-OS admin and storefront, built at static content deploy by a small Rust program. No per-shop setup.",
+    "description": "Plug-and-play JavaScript bundler for Magento 2 and Mage-OS, written in Rust. Bundles RequireJS and Knockout for both the storefront and the admin.",
     "type": "magento2-module",
     "license": "OSL-3.0",
     "authors": [
