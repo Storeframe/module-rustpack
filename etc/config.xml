@@ -18,7 +18,7 @@
                 <enabled>1</enabled>
                 <build>1</build>
                 <exclude_handles/>
-                <outside_later>0</outside_later>
+                <outside_later>1</outside_later>
             </storefront>
         </rustpack>
     </default>

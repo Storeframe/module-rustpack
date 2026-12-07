@@ -141,7 +141,7 @@ Stores > Configuration > Advanced > System, groups "Rustpack" and "Rustpack stor
 | `rustpack/storefront/build` | The deploy also builds storefront bundles. | Yes |
 | `rustpack/storefront/enabled` | Storefront pages use the bundles. Per store view. | Yes |
 | `rustpack/storefront/exclude_handles` | Page types that always load the normal way. | No |
-| `rustpack/storefront/outside_later` | Scripts from other sites start after the page. Per store view. See below. | No |
+| `rustpack/storefront/outside_later` | Scripts from other sites start after the page. Per store view. See below. | Yes |
 | `rustpack/build/unused` | Also build themes and languages no store uses (for builds against another database). | No |
 
 Turning a setting off works on the next page load. Turning a build-related one back on needs a deploy.
@@ -154,7 +154,7 @@ A feature is applied only when the script's checksum is one of a known Magento v
 
 ### Scripts from other sites start after the page
 
-Off by default. This setting is independent of the bundles; it lives in this module because it serves the same goal: a storefront that becomes usable sooner. On, a small inline script at the top of every storefront page holds back scripts from another host until the visitor's first input (touch, click, key, scroll, mouse move) or 5 seconds after the page has loaded. They then start one at a time.
+On by default since 0.10.6 (0 switches it off). This setting is independent of the bundles; it lives in this module because it serves the same goal: a storefront that becomes usable sooner. On, a small inline script at the top of every storefront page holds back scripts from another host until the visitor's first input (touch, click, key, scroll, mouse move) or 5 seconds after the page has loaded. They then start one at a time.
 
 It decides by address and by how a script is loaded, never by name:
 
