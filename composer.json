@@ -3,6 +3,13 @@
     "description": "Per-page RequireJS bundles for the Magento 2 / Mage-OS admin and storefront, built at static content deploy by a small Rust program. No per-shop setup.",
     "type": "magento2-module",
     "license": "OSL-3.0",
+    "authors": [
+        {
+            "name": "Laurentius Judhianto",
+            "homepage": "https://www.storeframe.io",
+            "role": "Architect"
+        }
+    ],
     "require": {
         "php": "~8.1.0||~8.2.0||~8.3.0||~8.4.0||~8.5.0",
         "magento/framework": "^103.0.7",

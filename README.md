@@ -230,3 +230,5 @@ Please include the Magento or Mage-OS version, the theme, and what `bin/magento 
 ## Licence
 
 [Open Software License 3.0](LICENSE.txt) (OSL-3.0), the same licence as Magento itself.
+
+Created and architected by **Laurentius Judhianto** at [StoreFrame](https://www.storeframe.io).
