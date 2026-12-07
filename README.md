@@ -1,6 +1,6 @@
 # Rustpack: the fastest Magento admin and storefront that still run RequireJS and Knockout, built in Rust
 
-Plug-and-play JavaScript bundler for Magento 2 and Mage-OS, written in Rust. Bundles RequireJS and Knockout for both the storefront and the admin. A zero-setup alternative to Baler, MagePack and Advanced Bundling.
+Plug-and-play JavaScript bundler for Magento 2 and Mage-OS, written in Rust. Bundles RequireJS and Knockout for both the storefront and the admin, automatically after every static content deploy. A zero-setup alternative to Baler, MagePack and Advanced Bundling.
 
 Module `Storeframe_Rustpack`. The result of 58 measured experiments: what survived is in this module, what did not is in [RESEARCH.md](https://github.com/Storeframe/module-rustpack/blob/main/RESEARCH.md) in the module repository (not part of the installed package).
 

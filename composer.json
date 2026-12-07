@@ -1,6 +1,6 @@
 {
     "name": "storeframe/module-rustpack",
-    "description": "Plug-and-play JavaScript bundler for Magento 2 and Mage-OS, written in Rust. Bundles RequireJS and Knockout for both the storefront and the admin. A zero-setup alternative to Baler, MagePack and Advanced Bundling.",
+    "description": "Plug-and-play JavaScript bundler for Magento 2 and Mage-OS, written in Rust. Bundles RequireJS and Knockout for both the storefront and the admin, automatically after every static content deploy. A zero-setup alternative to Baler, MagePack and Advanced Bundling.",
     "type": "magento2-module",
     "license": "OSL-3.0",
     "authors": [
