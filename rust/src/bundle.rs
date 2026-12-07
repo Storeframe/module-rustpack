@@ -169,6 +169,11 @@ pub fn read_skip(dir: &Path) -> Option<Skip> {
 /// The V8 compile hint: every function of the file is compiled eagerly (Chrome 136+). Core only.
 pub const COMPILE_HINT: &str = "//# allFunctionsCalledOnLoad\n";
 
+/// The credit every bundle carries, after the compile hint where there is one (the browser reads the
+/// hint at the top of the file). "Bundled by": the code below it is the work of others.
+/// `/*!` is the mark minifiers keep.
+pub const CREDIT: &str = "/*! Bundled by Rustpack, architected by Laurentius Judhianto | github.com/Storeframe/module-rustpack */\n";
+
 pub fn sha256(data: &[u8]) -> [u8; 32] {
     Sha256::digest(data).into()
 }
@@ -192,8 +197,8 @@ fn template_piece(id: &str, path: &Path) -> Result<String, Error> {
     Ok(format!("define({name},function(){{return {body};}});\n"))
 }
 
-/// The bundle text for `modules` (id → file below the folder), ids in sorted order; `hint` puts
-/// the compile hint first; `edited` holds a behaviour feature's source of an id, used in place of
+/// The bundle text for `modules` (id → file below the folder): the credit, then the ids in sorted
+/// order; `hint` puts the compile hint first; `edited` holds a behaviour feature's source of an id, used in place of
 /// its file. A file whose code must keep its own scope (a `'use strict'` prologue, helper
 /// declarations) is wrapped in a function called with the script's `this`.
 pub fn render(graph: &Graph, modules: &BTreeMap<String, String>, hint: bool, edited: &HashMap<String, String>) -> Result<String, Error> {
@@ -201,6 +206,7 @@ pub fn render(graph: &Graph, modules: &BTreeMap<String, String>, hint: bool, edi
     if hint {
         out.push_str(COMPILE_HINT);
     }
+    out.push_str(CREDIT);
     for (id, file) in modules {
         let path = graph.dir.join(file);
         if id.contains('!') {

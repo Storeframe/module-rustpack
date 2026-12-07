@@ -5,6 +5,8 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use sha2::{Digest, Sha256};
+
 const SHOP: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/shop");
 const REF: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/ref");
 
@@ -196,8 +198,11 @@ fn behaviour_features_are_switched_and_recorded() {
     let _ = std::fs::remove_dir_all(out);
 }
 
+/// The line every bundle carries since 0.10.8.
+const CREDIT: &str = "/*! Bundled by Rustpack, architected by Laurentius Judhianto | github.com/Storeframe/module-rustpack */\n";
+
 /// The bundle file names (content hashes) rustpack 0.7.0 wrote for this fixture shop with every
-/// switch off: a later version with its switches off must write the same bytes.
+/// switch off: a later version with its switches off must write the same bytes after the credit.
 const NAMES_0_7_0: [&str; 5] = [
     "core.8a830a1ef2984168.js",
     "adminhtml_system_config_edit.5770bc72bb552102.js",
@@ -206,10 +211,21 @@ const NAMES_0_7_0: [&str; 5] = [
     "vendor_page_index.bb84bf0ae0d42e25.js",
 ];
 
-fn bundle_names(m: &serde_json::Value) -> Vec<String> {
-    let mut v = vec![m["core"]["file"].as_str().unwrap().to_string()];
-    v.extend(m["handles"].as_object().unwrap().values().map(|h| h["file"].as_str().unwrap().to_string()));
-    v
+/// The names the bundles below `out` would have without their credit line.
+fn bundle_names(out: &Path) -> Vec<String> {
+    let m = manifest(out);
+    std::iter::once(&m["core"])
+        .chain(m["handles"].as_object().unwrap().values())
+        .map(|b| {
+            let file = b["file"].as_str().unwrap();
+            let text = std::fs::read_to_string(out.join("adminhtml/Vendor/admin/en_US/rustpack").join(file)).unwrap();
+            let (before, after) = text.split_once(CREDIT).expect("every bundle carries the credit");
+            assert!(before.is_empty() || before == "//# allFunctionsCalledOnLoad\n", "only the compile hint comes first: {before}");
+            let rest = format!("{before}{after}");
+            let hash = Sha256::digest(rest.as_bytes()).iter().take(8).fold(String::new(), |s, b| format!("{s}{b:02x}"));
+            format!("{}.{hash}.js", file.rsplitn(3, '.').nth(2).unwrap())
+        })
+        .collect()
 }
 
 #[test]
@@ -219,17 +235,17 @@ fn with_the_switches_off_the_bundle_names_are_those_of_0_7_0() {
     let mut args = vec!["build"];
     args.extend(target(&o));
     assert!(rustpack(&args).status.success());
-    assert_eq!(bundle_names(&manifest(&out)), NAMES_0_7_0, "default: every switch off");
+    assert_eq!(bundle_names(&out), NAMES_0_7_0, "default: every switch off");
     let _ = std::fs::remove_dir_all(&out);
     let mut off = args.clone();
     off.extend(["--transform", "pagebuilder_on_open=off"]);
     assert!(rustpack(&off).status.success());
-    assert_eq!(bundle_names(&manifest(&out)), NAMES_0_7_0, "switched off by name");
+    assert_eq!(bundle_names(&out), NAMES_0_7_0, "switched off by name");
     let _ = std::fs::remove_dir_all(&out);
     // switched on, only the bundle that holds the field changes
     args.extend(["--transform", "pagebuilder_on_open=on"]);
     assert!(rustpack(&args).status.success());
-    let on = bundle_names(&manifest(&out));
+    let on = bundle_names(&out);
     assert_eq!(on[..4], NAMES_0_7_0[..4]);
     assert!(on[4].starts_with("vendor_page_index.") && on[4] != NAMES_0_7_0[4], "{on:?}");
     let _ = std::fs::remove_dir_all(out);

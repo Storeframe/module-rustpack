@@ -39,7 +39,7 @@ Every bundle is still made from the source files of each build; nothing of an ea
 - a bundle that is made from the same ids and the same source bytes as one already made in this run is not put together, parsed, hashed and compressed again: the new folder gets hardlinks to the finished files. The first copy was read back from disk and hashed; a linked name is checked by being that same file;
 - the dependency closures of the language folders are worked out side by side, and within one folder the bundles are put together and compressed on `--threads` threads; the folders themselves are written one after another. Equal files are looked for only among files of equal size.
 
-None of this changes the output. With every behaviour switch off the bundles are those of 0.7.0 for the same input: `tests/build_cli.rs` pins their names for the fixture shop, and a name holds the hash of the bundle's bytes. Sharing work between folders changes no byte of the manifest (`src/bundle/tests.rs`).
+None of this changes the output. With every behaviour switch off the bundles are those of 0.7.0 for the same input, plus the credit line each bundle carries since 0.10.8: `tests/build_cli.rs` pins their names for the fixture shop, and a name holds the hash of the bundle's bytes. Sharing work between folders changes no byte of the manifest (`src/bundle/tests.rs`).
 
 ## Rules
 

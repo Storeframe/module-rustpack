@@ -28,9 +28,11 @@ fn anonymous_defines_get_their_id() {
     let (d, gr) = g("render");
     let m = mods(&["A/js/a", "A/js/b"]);
     let text = render(&gr, &m, false, &HashMap::new()).unwrap();
-    assert!(text.starts_with("define(\"A/js/a\",['A/js/b']"));
+    assert!(text.strip_prefix(CREDIT).unwrap().starts_with("define(\"A/js/a\",['A/js/b']"));
     assert!(text.contains("(function(){\n'use strict';define(\"A/js/b\",function"), "strict file wrapped");
-    assert!(render(&gr, &m, true, &HashMap::new()).unwrap().starts_with(COMPILE_HINT));
+    let hinted = render(&gr, &m, true, &HashMap::new()).unwrap();
+    assert_eq!(hinted, format!("{COMPILE_HINT}{text}"), "the compile hint stays the first line");
+    assert_eq!(text.matches(CREDIT).count(), 1);
     let e = checked("core", &text, &m).unwrap();
     assert_eq!(e.modules, vec!["A/js/a", "A/js/b"]);
     assert!(e.file.starts_with("core.") && e.min_file.ends_with(".min.js"));
@@ -193,7 +195,7 @@ fn an_edited_source_replaces_its_file_in_the_bundle() {
     let m = mods(&["A/js/a"]);
     let ed = HashMap::from([("A/js/a".to_string(), "define(['A/js/b'],function(b){return b+1});".to_string())]);
     let text = render(&gr, &m, false, &ed).unwrap();
-    assert!(text.starts_with("define(\"A/js/a\",['A/js/b'],function(b){return b+1});"), "{text}");
+    assert!(text.strip_prefix(CREDIT).unwrap().starts_with("define(\"A/js/a\",['A/js/b'],function(b){return b+1});"), "{text}");
     let _ = std::fs::remove_dir_all(d);
 }
 

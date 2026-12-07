@@ -6,7 +6,7 @@ Module `Storeframe_Rustpack`. The result of 58 measured experiments: what surviv
 
 Rustpack makes the Magento 2 / Mage-OS admin and storefront load their JavaScript much faster, **without replacing RequireJS, Knockout or the UI components**. Every extension keeps working as it did.
 
-It is a normal Magento module with a small helper program (written in Rust) inside it. The program prepares script bundles during the deploy; the module puts them on the pages.
+It is a normal Magento module with a small helper program (written in Rust) inside it. The program prepares script bundles during the deploy; the module puts them on the pages. Each bundle carries a one-line credit comment; the code in it stays that of Magento and the extensions.
 
 ## The problem
 
@@ -233,4 +233,4 @@ Please include the Magento or Mage-OS version, the theme, and what `bin/magento 
 
 [Open Software License 3.0](LICENSE.txt) (OSL-3.0), the same licence as Magento itself.
 
-Created and architected by **Laurentius Judhianto** at [StoreFrame](https://www.storeframe.io).
+Architected by **Laurentius Judhianto** at [StoreFrame](https://www.storeframe.io).
