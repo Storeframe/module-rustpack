@@ -2,9 +2,9 @@
 
 JavaScript bundler for the Magento 2 and Mage-OS admin and storefront, with its build step written in Rust. Bundles RequireJS and Knockout per page type after every static content deploy, without replacing RequireJS, Knockout or extensions. An alternative to Baler, MagePack and Advanced Bundling.
 
-Module `Storeframe_Rustpack`. The result of 58 measured experiments: what survived is in this module, what did not is in [RESEARCH.md](https://github.com/Storeframe/module-rustpack/blob/main/RESEARCH.md) in the module repository (not part of the installed package).
+Module `Storeframe_Rustpack`. The result of a long series of experiments, each measured or, where an estimate already fell below its bar, estimated: what survived is in this module, what did not is in [RESEARCH.md](https://github.com/Storeframe/module-rustpack/blob/main/RESEARCH.md) in the module repository (not part of the installed package).
 
-Rustpack makes the Magento 2 / Mage-OS admin and storefront load their JavaScript much faster, **without replacing RequireJS, Knockout or the UI components**. Every extension keeps working as it did.
+Rustpack makes the Magento 2 / Mage-OS admin and storefront load their JavaScript much faster, **without replacing RequireJS, Knockout or the UI components**. Extensions need no changes: their code runs as shipped, and a script an extension changes through a mixin is never bundled. Where the module does change behaviour (scripts from other sites start later, see "Settings") or can still fail (see "Known limits"), this README says so.
 
 It is a normal Magento module with a small helper program (written in Rust) inside it. The program prepares script bundles during the deploy; the module puts them on the pages. Each bundle carries a one-line credit comment; the code in it stays that of Magento and the extensions.
 
@@ -18,7 +18,7 @@ A Magento page does not load its JavaScript once. RequireJS discovers it piece b
 |---|---|---|
 | Magento's own JS bundling | Packs all scripts into size-based chunks | No choice per page: every page downloads nearly everything, which is often slower in practice |
 | Magento's JS merging | Glues the files listed in the page head together | The RequireJS modules, which are the bulk, still load one by one |
-| MagePack | Visits pages in a headless browser and records what they load | Needs Node and a browser at build time, storefront only, a page it did not visit gets nothing, no safety net if a bundle fails |
+| MagePack | Records what a few sample storefront pages load in a headless browser, then builds a common bundle plus one bundle per recorded page type | Storefront only. Needs a browser to record (once, and again when the shop's code changes) and Node to build the bundles. Modules a sample page did not load stay single files |
 | Baler | Bundles from a static scan | Storefront only, one bundle per theme, never finished |
 | A new storefront (Hyvä and similar) | Drops RequireJS and Knockout from the storefront | The fastest storefront, but a rebuild of the theme, and extensions need compatible versions. The admin is unchanged |
 | A new admin (server-rendered, or a single-page app) | Replaces the admin UI | Fastest admin, but breaks every extension that adds admin screens, grids or form fields |
@@ -29,8 +29,8 @@ Rustpack keeps RequireJS, Knockout and the extensions as they are; what that lea
 
 ## What it changes
 
-- **Hundreds of files become a few bundles.** The admin product edit page goes from about 470 script requests to about 80; a grid from about 170 to about 20.
-- **Each page type gets exactly what it needs**, worked out from layout files, UI component files, templates and the RequireJS configuration. No page is visited, no browser is needed, and a page nobody tested still gets a correct bundle.
+- **Hundreds of files become a few bundles.** The admin product edit page goes from about 470 script requests to about 80.
+- **Each page type gets its own bundle**, worked out from layout files, UI component files, templates and the RequireJS configuration. No page is visited, no browser is needed, and a page nobody tested still gets a correct bundle. It is not an exact fit: some files stay single (on a storefront page about 55, such as mixin targets and small libraries kept out on purpose), and on admin pages 27–47% of the bundled modules did not run during load. Both are explained in RESEARCH.md.
 - **A few admin tasks no longer happen twice or too early**: grids stop building their rows twice, Page Builder starts when it comes into view, and a template check that almost always fails is skipped.
 - **The next admin page can be ready before you click** (Chrome and Edge): pressing Back on a form shows the list almost at once.
 
@@ -42,7 +42,6 @@ Measured on a heavy admin (many extensions), warm browser:
 | Product edit | 18–22% |
 | Order grid | 18% |
 | Product grid | 9–20% |
-| Product edit, first visit with 60 ms network delay | 5.9 s → 2.4 s |
 | Back from a form to its list, page prepared | 1.5 s → 0.15 s |
 
 On the storefront, pages were usable 1.3 to 3.7 seconds sooner on desktop and about 1 second sooner on a slow phone. First paint was unchanged on most pages measured; on a slow phone the checkout painted about 0.8 seconds later.
@@ -59,7 +58,7 @@ What was tried for each of these, with the numbers, and what did not work: [RESE
 
 ## Safety
 
-- **Any problem means normal loading.** Before adding bundles to a page, the module checks the settings, that the bundles belong to this deploy and that no file was changed. In the browser a small safety script reloads a missing, broken or very late bundle as single files.
+- **A problem means normal loading.** Before adding bundles to a page, the module checks the settings, that the bundles belong to this deploy and that no file was changed. In the browser a small safety script reloads a missing, broken or very late bundle as single files. One known exception is listed under "Known limits": a shared admin bundle more than 30 seconds late.
 - **Extensions keep their changes.** A script that an extension changes through a RequireJS "mixin" is never put in a bundle.
 - **Scripts loaded outside RequireJS stay apart.** A script added with a plain `<script>` tag that calls `define()` without a name (common in UMD library builds) would otherwise be mistaken by RequireJS for the next module that loads. The safety script gives it its own private name and runs it, so neither it nor the page's modules break.
 - **It steps back by itself** when another extension moves or rewrites its output, per page type, until the next deploy or cache flush. The code names no theme and no extension; see "Extensions that move scripts" below for the fix. It does name a few scripts of Magento's own admin, for the admin speed features (see "Admin speed features and Magento's scripts").
@@ -72,7 +71,7 @@ What was tried for each of these, with the numbers, and what did not work: [RESE
 - PHP 8.1 to 8.5, as the Magento or Mage-OS version allows.
 - A Linux server on x86_64 or ARM64 with glibc 2.34 or newer (Debian 12, Ubuntu 22.04 and later; not Alpine).
 - No Rust toolchain. The helper program ships ready-built in `bin/` for both processor types, and no build step runs at install. To build it yourself, the source is in the repository's [`rust/`](https://github.com/Storeframe/module-rustpack/tree/main/rust) folder (Rust 1.99 or newer; `dev/release.sh` builds both programs). The composer package leaves the source out.
-- Tested on shops with Mage-OS 3.6 and 4.0 only. On Magento 2.4.7 (PHP 8.1) the module was compiled (`setup:di:compile`) and its unit tests run in a container, not on a shop.
+- Where it was tested: run on shops with Mage-OS 3.6 and 4.0. Speed was measured on a heavy Mage-OS 3.6 admin and a light Magento 2.4.8 admin (see RESEARCH.md). On Magento 2.4.7 (PHP 8.1) the module was only compiled (`setup:di:compile`) and its unit tests run, in a container, not on a shop.
 
 ## Install
 
@@ -106,7 +105,7 @@ Rustpack detects Magento's mode by itself and is made for production mode, where
 Supported, so you can try the bundles locally. Caveats:
 
 - After you install a module or edit a script, template or RequireJS configuration, that page loads single files (so you see your change) until you run `rustpack:build` again. `rustpack:status` names the changed file.
-- Pages still load far fewer script files, but the server spends extra time per request checking the files the build looked at: up to about 0.2 s per admin page, mostly on slow shared folders of a local virtual machine.
+- Pages still load far fewer script files, but the server spends extra time per request checking the files the build looked at, most on slow shared folders of a local virtual machine. That cost was not measured again after 0.10.1, which made the check much cheaper.
 - With the full page cache on, storefront pages it may store get no bundles. Turn the cache off while editing JavaScript; `rustpack:status` warns about it.
 - Static file signing must be on and JS bundling and merging off, as in production. CSS, LESS and grunt are not touched.
 
@@ -171,7 +170,7 @@ What to know, since it is on by default:
 - A consent banner or chat button that comes from another host appears at the first input or after 5 seconds.
 - It works with or without the bundles and on any theme. Clean the page cache after switching.
 
-Measured on a real shop with a simulated slow phone: Lighthouse score home 26–35 → 33–42, product 34–37 → 46–50, with first paint unchanged. Part of that gain exists because the scripts start after the test stops watching; see RESEARCH.md, "After the bundles".
+Measured on a real shop with a simulated slow phone: Lighthouse score home 26–35 → 33–42, product 34–37 → 46–50, with first paint unchanged. Lighthouse sends no input, so in the test the scripts wait the full 5 seconds, and part of the gain exists only because they start after the test stops watching. A score gain is therefore not the same as what a visitor feels; see RESEARCH.md, "After the bundles".
 
 ### Switch off
 

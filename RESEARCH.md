@@ -17,7 +17,7 @@ So the browser is the slow part: first the chain of small RequireJS requests, th
 | **One shared bundle plus one per page type**, found by reading the shop's code | Product edit −18 to −22%, customer grid −28%, order grid −18%, product grid −9 to −20%. Scripts on product edit 474 → 84 | **Yes**, the core of Rustpack |
 | Register bundles through RequireJS's own `bundles` setting | −17 to −20% on product edit; no change to how modules are defined | **Yes**, the loading method |
 | Templates inside the bundles | Template requests 32–70 → 0–2 per page; helps most on slower networks | **Yes** |
-| Compressed copies and preload links | Shared bundle on the wire 832 KB → 180 KB | **Yes** |
+| Compressed copies and preload links | Shared bundle on the wire 832 KB → 180 KB, from the brotli `.br` copy the build writes next to each bundle. That size is reached only when the web server sends the `.br` file as it is (for nginx, `brotli_static on`); otherwise the server compresses on the fly or not at all | **Yes** |
 | Show the page first, then run the bundles | Not slower anywhere, a small gain; fixed light screens that were 6–9% slower at "HTML visible" | **Yes** |
 | Fetch the next deploy's bundles while the browser is idle | Open tabs keep working across a deploy | **Yes** |
 | Preload every module from its declaration | Product edit 2.38 s → 2.73–2.82 s | No, slower |
@@ -26,7 +26,7 @@ So the browser is the slow part: first the chain of small RequireJS requests, th
 | Preload links for the files outside the bundles | Usable 0.16–0.30 s sooner on desktop, but first paint 0.35–1.2 s later | No |
 | Bundles at higher download priority | 0.5–0.7 s gain on a realistic phone line (bar 1.5 s), first paint 0.4 s later | No |
 | More libraries in the shared bundle | Shared bundle +51%, phone pages 1.6–2.5 s later | No |
-| Find page contents by visiting pages in a browser (the MagePack way) | Works, but needs a browser and an admin login on every shop at every deploy | No: reading the code finds the same and covers pages nobody visited |
+| Find page contents by visiting pages in a browser (the MagePack way) | Works, but needs a browser on each shop, an admin login for admin pages, and a new recording whenever the shop's code changes. MagePack itself records a few storefront pages once and builds a common bundle plus one per page type; Node is needed to build, the browser only to record | No: reading the code finds the same and covers pages nobody visited |
 
 **Mixins are the trap.** Once one module that an extension changes through a mixin is inside a bundle, every mixin on that page stops working (seen on 5 of 5 product grid and 11 of 11 product edit loads). Those modules are now never bundled, and every test checks the list of active mixins.
 
@@ -241,7 +241,7 @@ On an admin with few extensions (Magento 2.4.8, 245 scripts on product edit) no 
 | Tool | Why not used |
 |---|---|
 | Magento's built-in bundling | Size-based chunks, no per-page choice |
-| MagePack | Needs a crawl in a headless browser and Node; storefront only; no fallback |
+| MagePack | Storefront only; needs a headless browser to record sample pages (again when the code changes) and Node to build; modules no sample page loaded stay single files |
 | Baler | Storefront only, one bundle per theme, never left alpha |
 | A Rust command-line tool for Magento | Copies Magento's size-based bundling, no per-page bundles |
 | A new admin UI, or another platform | Breaks extensions; the slow part is the admin's browser code, which a new server does not change |
