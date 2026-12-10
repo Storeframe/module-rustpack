@@ -1,6 +1,6 @@
-# Rustpack: the fastest Magento admin and storefront that still run RequireJS and Knockout, built in Rust
+# Rustpack: faster Magento admin and storefront JavaScript, keeping RequireJS and Knockout
 
-Plug-and-play JavaScript bundler for Magento 2 and Mage-OS, written in Rust. Bundles RequireJS and Knockout for both the storefront and the admin, automatically after every static content deploy. A zero-setup alternative to Baler, MagePack and Advanced Bundling.
+JavaScript bundler for the Magento 2 and Mage-OS admin and storefront, with its build step written in Rust. Bundles RequireJS and Knockout per page type after every static content deploy, without replacing RequireJS, Knockout or extensions. An alternative to Baler, MagePack and Advanced Bundling.
 
 Module `Storeframe_Rustpack`. The result of 58 measured experiments: what survived is in this module, what did not is in [RESEARCH.md](https://github.com/Storeframe/module-rustpack/blob/main/RESEARCH.md) in the module repository (not part of the installed package).
 
@@ -25,7 +25,7 @@ A Magento page does not load its JavaScript once. RequireJS discovers it piece b
 | Faster versions of Knockout, RequireJS, jQuery or Prototype with the same API | Swaps the libraries underneath, extensions unchanged | Tried piece by piece: only Magento's template helper was a real hot spot (fixed in Rustpack). The libraries themselves compile in milliseconds, so slimmer versions gained 1–20 ms; see RESEARCH.md in the module repository |
 | **Rustpack** | Reads the shop's own code at deploy and builds one shared bundle plus one bundle per page type, for admin and storefront | Keeps the existing stack, so it cannot remove Knockout's own work on the page; see "Where the ceiling is" |
 
-Rustpack is the furthest you can go while keeping RequireJS, Knockout and full extension compatibility. Beyond it the next step is replacing the frontend itself.
+Rustpack keeps RequireJS, Knockout and the extensions as they are; what that leaves on the table is in "Where the ceiling is". Going further means replacing the frontend itself. No head-to-head speed test against MagePack or Baler was run.
 
 ## What it changes
 
@@ -45,15 +45,15 @@ Measured on a heavy admin (many extensions), warm browser:
 | Product edit, first visit with 60 ms network delay | 5.9 s → 2.4 s |
 | Back from a form to its list, page prepared | 1.5 s → 0.15 s |
 
-On the storefront, pages were usable 1.3 to 3.7 seconds sooner on desktop and about 1 second sooner on a slow phone. The first visible content appears at the same time as before.
+On the storefront, pages were usable 1.3 to 3.7 seconds sooner on desktop and about 1 second sooner on a slow phone. First paint was unchanged on most pages measured; on a slow phone the checkout painted about 0.8 seconds later.
 
 On a light admin with few extensions there is nothing to gain: the stock loading is already fast enough.
 
 ## Where the ceiling is
 
 - **Knockout still builds every component.** After the scripts are in, a heavy product form still spends about a second building its parts. Making that faster means changing how Knockout and the UI components work, which breaks extensions.
-- **On a phone, pictures and other sites' scripts dominate.** A typical storefront page carries about 2 MB of pictures and 1 MB of third-party scripts against 0.4 MB of its own JavaScript. Rustpack leaves pictures alone, and third-party scripts too unless `rustpack/storefront/outside_later` is switched on.
-- **First paint does not move.** It waits for stylesheets and the HTML, not for scripts.
+- **On a phone, pictures and other sites' scripts dominate.** A typical storefront page carries about 2 MB of pictures and 1 MB of third-party scripts against 0.4 MB of its own JavaScript. Rustpack leaves pictures alone. Third-party scripts are held until the visitor's first input by `rustpack/storefront/outside_later`, which is on by default (see below).
+- **First paint does not get earlier.** It waits for the stylesheets and the few scripts in the page head, which Rustpack does not remove.
 
 What was tried for each of these, with the numbers, and what did not work: [RESEARCH.md](RESEARCH.md).
 
@@ -64,7 +64,7 @@ What was tried for each of these, with the numbers, and what did not work: [RESE
 - **Scripts loaded outside RequireJS stay apart.** A script added with a plain `<script>` tag that calls `define()` without a name (common in UMD library builds) would otherwise be mistaken by RequireJS for the next module that loads. The safety script gives it its own private name and runs it, so neither it nor the page's modules break.
 - **It steps back by itself** when another extension moves or rewrites its output, per page type, until the next deploy or cache flush. The code names no theme and no extension; see "Extensions that move scripts" below for the fix. It does name a few scripts of Magento's own admin, for the admin speed features (see "Admin speed features and Magento's scripts").
 - **No Magento or extension file is changed.** Only plugins, observers and settings. The admin speed features change the copy of a script inside a bundle, never the file itself.
-- **Follows Magento's mode.** In production mode the deploy builds the bundles. In developer and default mode nothing happens until you run `bin/magento rustpack:build`, and an edited script is never hidden behind an old bundle (see "Developer mode").
+- **Follows Magento's mode.** In production mode the deploy builds the bundles. In developer and default mode a static content deploy or `bin/magento rustpack:build` builds them, and an edited script is never hidden behind an old bundle (see "Developer mode").
 
 ## Requirements
 
@@ -165,7 +165,7 @@ It decides by address and by how a script is loaded, never by name:
 - Held: a script on another host that loads without order, either created by script (the usual tag, chat and widget snippets) or written in the page with `async`.
 - Left alone: the shop's own host, anything RequireJS loads, a script with `async` switched off, module scripts, and a script written in the page without `async`.
 
-What to know before switching it on:
+What to know, since it is on by default:
 
 - A visitor who leaves within 5 seconds without any input is not seen by such scripts, so analytics count fewer short visits.
 - A consent banner or chat button that comes from another host appears at the first input or after 5 seconds.
