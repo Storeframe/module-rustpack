@@ -71,7 +71,7 @@ What was tried for each of these, with the numbers, and what did not work: [RESE
 - PHP 8.1 to 8.5, as the Magento or Mage-OS version allows.
 - A Linux server on x86_64 or ARM64 with glibc 2.34 or newer (Debian 12, Ubuntu 22.04 and later; not Alpine).
 - No Rust toolchain. The helper program ships ready-built in `bin/` for both processor types, and no build step runs at install. To build it yourself, the source is in the repository's [`rust/`](https://github.com/Storeframe/module-rustpack/tree/main/rust) folder (Rust 1.99 or newer; `dev/release.sh` builds both programs). The composer package leaves the source out.
-- Where it was tested: run on shops with Mage-OS 3.6 and 4.0. Speed was measured on a heavy Mage-OS 3.6 admin and a light Magento 2.4.8 admin (see RESEARCH.md). On Magento 2.4.7 (PHP 8.1) the module was only compiled (`setup:di:compile`) and its unit tests run, in a container, not on a shop.
+- Where it was tested: run on shops with Mage-OS 3.6, 4.0 and 4.1. Speed was measured on a heavy Mage-OS 3.6 admin and a light Magento 2.4.8 admin (see RESEARCH.md). On Magento 2.4.7 (PHP 8.1) the module was only compiled (`setup:di:compile`) and its unit tests run, in a container, not on a shop.
 
 ## Install
 
